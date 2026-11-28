@@ -14,5 +14,6 @@
         <module>cliente</module>
         <module>servidor</module>
         <module>cordenador-gerenciamento-service</module>
+        <module>mensageria-simplificada</module>
     </modules>
 </project>
