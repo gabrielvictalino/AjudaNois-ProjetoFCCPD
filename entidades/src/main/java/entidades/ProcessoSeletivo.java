@@ -17,4 +17,43 @@ public class ProcessoSeletivo {
         this.sala = sala;
     }
 
+    public int getId() {
+        return this.id;
+    }
+
+    public void setId(int id) {
+        this.id = id;
+    }
+
+    public Professor getProfessorQueCriouProcesso() {
+        return this.professorQueCriouProcesso;
+    }
+
+    public void setProfessorQueCriouProcesso(Professor professorQueCriouProcesso) {
+        this.professorQueCriouProcesso = professorQueCriouProcesso;
+    }
+
+    public List<Aluno> getAlunosInscritos() {
+        return this.alunosInscritos;
+    }
+
+    public void setAlunosInscritos(List<Aluno> alunosInscritos) {
+        this.alunosInscritos = alunosInscritos;
+    }
+
+    public List<Monitor> getMonitoresAceitos() {
+        return this.monitoresAceitos;
+    }
+
+    public void setMonitoresAceitos(List<Monitor> monitoresAceitos) {
+        this.monitoresAceitos = monitoresAceitos;
+    }
+
+    public Sala getSala() {
+        return this.sala;
+    }
+
+    public void setSala(Sala sala) {
+        this.sala = sala;
+    }
 }
