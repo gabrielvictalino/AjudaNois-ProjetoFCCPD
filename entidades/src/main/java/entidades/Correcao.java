@@ -37,4 +37,28 @@ public class Correcao {
     public double getPontos() {
         return pontos;
     }
+
+    public void setAluno(String aluno) {
+        this.aluno = aluno;
+    }
+
+    public void setPosicao(int posicao) {
+        this.posicao = posicao;
+    }
+
+    public void setCorreta(boolean correta) {
+        this.correta = correta;
+    }
+
+    public void setPontos(double pontos) {
+        this.pontos = pontos;
+    }
+
+    public Atividade getAtividade() {
+        return this.atividade;
+    }
+
+    public void setAtividade(Atividade atividade) {
+        this.atividade = atividade;
+    }
 }
