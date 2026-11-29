@@ -24,7 +24,7 @@ $bancos = @(
     @{ Servico = 'db-coordenador'; Container = 'ajudanois-db-coordenador'; Banco = 'coordenador_db'; Usuario = 'coordenador'
        Tabelas = 'alunos coordenadores eventos_outbox professores' },
     @{ Servico = 'db-salas'; Container = 'ajudanois-db-salas'; Banco = 'salas_db'; Usuario = 'salas'
-       Tabelas = 'eventos_outbox processos_seletivos professores salas' },
+       Tabelas = 'eventos_outbox eventos_recebidos processos_seletivos professores salas' },
     @{ Servico = 'db-processo-seletivo'; Container = 'ajudanois-db-processo-seletivo'; Banco = 'processo_seletivo_db'; Usuario = 'processo_seletivo'
        Tabelas = 'alunos eventos_outbox inscricoes monitores processos_seletivos professores salas' },
     @{ Servico = 'db-inscricao-ps'; Container = 'ajudanois-db-inscricao-ps'; Banco = 'inscricao_ps_db'; Usuario = 'inscricao'
