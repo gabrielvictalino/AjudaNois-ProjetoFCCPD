@@ -3,46 +3,53 @@ services:
   rabbitmq:
     image: rabbitmq:4-management
     container_name: ajudanois-rabbitmq
-
     ports:
       - "5672:5672"
       - "15672:15672"
-
     environment:
       RABBITMQ_DEFAULT_USER: admin
       RABBITMQ_DEFAULT_PASS: admin
-
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
       - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
 
-
   coordenador:
     build: ./cordenador-gerenciamento-service
     container_name: ajudanois-coordenador
-
     stdin_open: true
     tty: true
-
     environment:
       DB_URL: jdbc:mysql://db-coordenador:3306/coordenador_db
       DB_USER: coordenador
       DB_PASSWORD: ${DB_SENHA:-senha}
-
     depends_on:
       rabbitmq:
         condition: service_started
       db-coordenador:
         condition: service_healthy
 
-  # ===================================================================
-  # Bancos de dados: um MySQL por microsserviço.
-  # Todos seguem o modelo database/_modelo/docker-compose.trecho.yml.
-  # Como adicionar, resetar ou remover um banco: database/README.md
-  # ===================================================================
+  monitor:
+    build: ./realizacao-chamada-monitor
+    container_name: ajudanois-monitor
+    stdin_open: true
+    tty: true
+    profiles:
+      - terminal
+    environment:
+      DB_URL: "jdbc:mysql://db-atividades:3306/atividades_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_USER: atividades
+      DB_PASSWORD: ${DB_SENHA:-senha}
+      MONITOR_ID: ${MONITOR_ID:-}
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db-atividades:
+        condition: service_healthy
 
-  db-coordenador:                        # MS1 — gerenciamento
+  # Bancos de dados: um MySQL por microsserviço.
+
+  db-coordenador: # MS1 — gerenciamento
     image: mysql:8.4
     container_name: ajudanois-db-coordenador
     command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
@@ -64,7 +71,7 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  db-salas:                              # MS2 — salas
+  db-salas: # MS2 — salas
     image: mysql:8.4
     container_name: ajudanois-db-salas
     command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
@@ -86,7 +93,7 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  db-processo-seletivo:                  # MS3 — processo seletivo e monitores
+  db-processo-seletivo: # MS3 — processo seletivo e monitores
     image: mysql:8.4
     container_name: ajudanois-db-processo-seletivo
     command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
@@ -108,7 +115,7 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  db-inscricao-ps:                       # MS4 — inscrição em processo seletivo
+  db-inscricao-ps: # MS4 — inscrição em processo seletivo
     image: mysql:8.4
     container_name: ajudanois-db-inscricao-ps
     command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
@@ -130,7 +137,7 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  db-atividades:                         # MS5 — atividades, correção e ranking
+  db-atividades: # MS5 — atividades, correção e ranking
     image: mysql:8.4
     container_name: ajudanois-db-atividades
     command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
@@ -152,7 +159,7 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  db-respostas:                          # MS6 — respostas do aluno
+  db-respostas: # MS6 — respostas do aluno
     image: mysql:8.4
     container_name: ajudanois-db-respostas
     command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
@@ -174,7 +181,7 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  db-login:                              # MS7 — login
+  db-login: # MS7 — login
     image: mysql:8.4
     container_name: ajudanois-db-login
     command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
@@ -196,7 +203,7 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  db-matricula:                          # MS8 — entrada na sala
+  db-matricula: # MS8 — entrada na sala
     image: mysql:8.4
     container_name: ajudanois-db-matricula
     command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]

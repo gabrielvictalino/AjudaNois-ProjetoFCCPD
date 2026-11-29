@@ -1,0 +1,154 @@
+{
+  "exchanges": [
+    {
+      "name": "ajudanois.respostas.dlx",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "aluno.respostas.eventos",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "ajudanois.respostas.dlx",
+        "x-dead-letter-routing-key": "respostas.erro"
+      }
+    },
+    {
+      "name": "aluno.respostas.eventos.erros",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.atualizado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.removido",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.criada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.atualizada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.removida",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "matricula.criada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "matricula.confirmada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "matricula.atualizada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "matricula.removida",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "matricula.cancelada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "atividade.criada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "atividade.finalizada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "correcao.realizada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.respostas.dlx",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos.erros",
+      "destination_type": "queue",
+      "routing_key": "respostas.erro",
+      "arguments": {}
+    }
+  ]
+}
