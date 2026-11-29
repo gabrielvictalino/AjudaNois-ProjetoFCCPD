@@ -1,9 +1,12 @@
 package inscricao.messaging;
 
+import mensageria.rabbitmq.TopologiaRabbitMQ;
+
 import java.util.Map;
 
 /**
- * Topologia de exchanges, filas e routing keys do Microsserviço 4 no RabbitMQ.
+ * Topologia de exchanges, filas e routing keys do Microsserviço 4 no RabbitMQ,
+ * alinhada à biblioteca {@code atividade:mensageria:1.0} e a {@code rabbitmq/definitions.json}.
  */
 public final class RabbitMQConfig {
 
@@ -11,38 +14,33 @@ public final class RabbitMQConfig {
     }
 
     /** Exchange principal de eventos de domínio (topic, durável). */
-    public static final String EXCHANGE_EVENTOS = "ajudanois.events";
+    public static final String EXCHANGE_EVENTOS = TopologiaRabbitMQ.EXCHANGE_EVENTOS;
 
-    /** Dead Letter Exchange para mensagens malformadas ou que esgotaram tentativas de retry. */
-    public static final String EXCHANGE_DLX = "ajudanois.dlx";
-    public static final String QUEUE_DLQ = "ms4.dlq";
-    public static final String ROUTING_KEY_DLQ = "ms4.dlq";
+    /** Dead Letter Exchange para mensagens malformadas ou rejeitadas sem requeue. */
+    public static final String EXCHANGE_DLX = TopologiaRabbitMQ.EXCHANGE_DLX;
+    public static final String QUEUE_DLQ = TopologiaRabbitMQ.QUEUE_INSCRICAO_DLQ;
+    public static final String ROUTING_KEY_DLQ = TopologiaRabbitMQ.QUEUE_INSCRICAO_DLQ;
 
-    /** Topologia de retry com atraso (TTL) para eventos fora de ordem ou falhas transitórias. */
-    public static final String EXCHANGE_RETRY = "ajudanois.retry";
-    public static final String EXCHANGE_RETRY_RETURN = "ms4.retry.return";
-    public static final String QUEUE_RETRY = "ms4.sync.retry";
-    public static final String HEADER_RETRY_COUNT = "x-ms4-retry-count";
-    public static final int RETRY_DELAY_MS = 2_000;
-    public static final int MAX_RETRIES_SYNC = 3;
+    /** Fila durável única do MS4 com múltiplos bindings (alinhada ao padrão de MS5 e MS6). */
+    public static final String QUEUE_EVENTOS = TopologiaRabbitMQ.QUEUE_INSCRICAO_EVENTOS;
 
-    // Filas consumidas pelo Microsserviço 4 (sincronização de projeções locais)
-    public static final String QUEUE_ALUNOS_SYNC = "ms4.alunos.sync";
-    public static final String BINDING_ALUNO = "aluno.*";
+    // Bindings de entrada do Microsserviço 4
+    public static final String BINDING_ALUNO = TopologiaRabbitMQ.BINDING_ALUNO;
+    public static final String BINDING_SALA = TopologiaRabbitMQ.BINDING_SALA;
+    public static final String BINDING_PROCESSO_SELETIVO = TopologiaRabbitMQ.BINDING_PROCESSO_SELETIVO;
 
-    public static final String QUEUE_SALAS_SYNC = "ms4.salas.sync";
-    public static final String BINDING_SALA = "sala.*";
-
-    public static final String QUEUE_PROCESSOS_SYNC = "ms4.processos-seletivos.sync";
-    public static final String BINDING_PROCESSO_SELETIVO = "processo_seletivo.*";
-
-    // Fila durável de saída para que eventos de inscrição não se percam mesmo se o MS3 estiver offline
-    public static final String QUEUE_INSCRICOES_SAIDA = "ms3.inscricoes.processo-seletivo";
-    public static final String BINDING_INSCRICAO = "inscricao.*";
+    // Fila durável de saída para que eventos de inscrição tenham rota garantida mesmo se MS3 estiver offline
+    public static final String QUEUE_INSCRICOES_SAIDA = TopologiaRabbitMQ.QUEUE_PROCESSO_SELETIVO_EVENTOS;
+    public static final String QUEUE_INSCRICOES_SAIDA_DLQ = TopologiaRabbitMQ.QUEUE_PROCESSO_SELETIVO_DLQ;
+    public static final String BINDING_INSCRICAO = TopologiaRabbitMQ.BINDING_INSCRICAO;
 
     // Routing keys publicadas pelo Microsserviço 4
-    public static final String RK_INSCRICAO_CRIADA = "inscricao.criada";
-    public static final String RK_INSCRICAO_CANCELADA = "inscricao.cancelada";
+    public static final String RK_INSCRICAO_CRIADA = TopologiaRabbitMQ.RK_INSCRICAO_CRIADA;
+    public static final String RK_INSCRICAO_CANCELADA = TopologiaRabbitMQ.RK_INSCRICAO_CANCELADA;
+
+    // Routing keys de remoção consumidas pelo Microsserviço 4
+    public static final String RK_ALUNO_REMOVIDO = TopologiaRabbitMQ.RK_ALUNO_REMOVIDO;
+    public static final String RK_SALA_REMOVIDA = TopologiaRabbitMQ.RK_SALA_REMOVIDA;
 
     public static Map<String, Object> dlqArguments() {
         return Map.of(
@@ -51,10 +49,10 @@ public final class RabbitMQConfig {
         );
     }
 
-    public static Map<String, Object> retryQueueArguments() {
+    public static Map<String, Object> dlqArgumentsSaida() {
         return Map.of(
-                "x-message-ttl", RETRY_DELAY_MS,
-                "x-dead-letter-exchange", EXCHANGE_RETRY_RETURN
+                "x-dead-letter-exchange", EXCHANGE_DLX,
+                "x-dead-letter-routing-key", QUEUE_INSCRICOES_SAIDA_DLQ
         );
     }
 }

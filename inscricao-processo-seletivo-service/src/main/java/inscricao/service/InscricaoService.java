@@ -83,32 +83,68 @@ public class InscricaoService {
     // -------------------------------------------------------------------------
 
     public void sincronizarAluno(AlunoSyncEvent event) throws SQLException {
-        if (event.id() <= 0 || isBlank(event.nome()) || isBlank(event.login())) {
+        sincronizarAluno(null, null, event);
+    }
+
+    public boolean sincronizarAluno(String messageId, String routingKey, AlunoSyncEvent event) throws SQLException {
+        if (event == null || event.id() <= 0 || isBlank(event.nome())) {
             throw new RegraDeNegocioException(TipoErro.DADOS_INVALIDOS, "Dados inválidos para sincronizar aluno.");
         }
-        Aluno aluno = new Aluno(event.id(), event.nome().trim(), event.login().trim(), "");
-        repository.upsertAluno(aluno);
+        String login = isBlank(event.login()) ? null : event.login().trim();
+        Aluno aluno = new Aluno(event.id(), event.nome().trim(), login, "");
+        return repository.upsertAluno(messageId, routingKey, aluno);
+    }
+
+    public boolean removerAluno(String messageId, String routingKey, int alunoId) throws SQLException {
+        if (alunoId <= 0) {
+            throw new RegraDeNegocioException(TipoErro.DADOS_INVALIDOS, "ID de aluno inválido para remoção.");
+        }
+        return repository.removerAluno(messageId, routingKey, alunoId);
     }
 
     public void sincronizarSala(SalaSyncEvent event) throws SQLException {
-        if (event.id() <= 0 || isBlank(event.nome())) {
+        sincronizarSala(null, null, event);
+    }
+
+    public boolean sincronizarSala(String messageId, String routingKey, SalaSyncEvent event) throws SQLException {
+        if (event == null || event.id() <= 0 || isBlank(event.nome())) {
             throw new RegraDeNegocioException(TipoErro.DADOS_INVALIDOS, "Dados inválidos para sincronizar sala.");
         }
-        String profNome = isBlank(event.professorNome()) ? "Professor #" + event.professorId() : event.professorNome().trim();
-        Professor professor = new Professor(event.professorId(), profNome, "", "");
+        int profId = event.professorId() != null ? event.professorId() : 0;
+        String profNome = isBlank(event.professorNome())
+                ? (profId > 0 ? "Professor #" + profId : "Professor não informado")
+                : event.professorNome().trim();
+        Professor professor = new Professor(profId, profNome, "", "");
         Sala sala = new Sala(event.id(), event.nome().trim(), professor);
-        repository.upsertSala(sala);
+        return repository.upsertSala(messageId, routingKey, sala);
+    }
+
+    public boolean removerSala(String messageId, String routingKey, int salaId) throws SQLException {
+        if (salaId <= 0) {
+            throw new RegraDeNegocioException(TipoErro.DADOS_INVALIDOS, "ID de sala inválido para remoção.");
+        }
+        return repository.removerSala(messageId, routingKey, salaId);
     }
 
     public void sincronizarProcessoSeletivo(ProcessoSeletivoSyncEvent event) throws SQLException {
-        if (event.id() <= 0 || event.salaId() <= 0 || isBlank(event.titulo())) {
+        sincronizarProcessoSeletivo(null, null, event);
+    }
+
+    public boolean sincronizarProcessoSeletivo(
+            String messageId,
+            String routingKey,
+            ProcessoSeletivoSyncEvent event
+    ) throws SQLException {
+        if (event == null || event.id() <= 0 || event.salaId() <= 0 || isBlank(event.titulo())) {
             throw new RegraDeNegocioException(
                     TipoErro.DADOS_INVALIDOS,
                     "Dados inválidos para sincronizar processo seletivo."
             );
         }
         StatusProcessoSeletivo status = StatusProcessoSeletivo.fromString(event.status());
-        repository.upsertProcessoSeletivo(
+        return repository.upsertProcessoSeletivo(
+                messageId,
+                routingKey,
                 event.id(),
                 event.salaId(),
                 event.professorId(),
@@ -116,6 +152,10 @@ public class InscricaoService {
                 status,
                 event.maxVagas()
         );
+    }
+
+    public int contarEventosRecebidos() throws SQLException {
+        return repository.contarEventosRecebidos();
     }
 
     // -------------------------------------------------------------------------

@@ -75,15 +75,24 @@ public class Main {
         }, "ms4-shutdown"));
 
         try (Scanner scanner = new Scanner(System.in)) {
-            executarMenuOuHeadless(scanner, service, shutdownLatch);
+            executarMenuOuHeadless(scanner, service, shutdownLatch, config.alunoIdSessao());
         } finally {
             encerrarRecursos.run();
         }
     }
 
     static void executarMenuOuHeadless(Scanner scanner, InscricaoService service, CountDownLatch shutdownLatch) {
+        executarMenuOuHeadless(scanner, service, shutdownLatch, null);
+    }
+
+    static void executarMenuOuHeadless(
+            Scanner scanner,
+            InscricaoService service,
+            CountDownLatch shutdownLatch,
+            Integer alunoIdSessao
+    ) {
         try {
-            executarMenu(scanner, service);
+            executarMenu(scanner, service, alunoIdSessao);
         } catch (EntradaEncerradaException e) {
             System.out.println("\n[MS4] Entrada interativa indisponível (EOF). Mantendo serviço ativo em modo headless (consumidor RabbitMQ e OutboxRelay em execução)...");
             aguardarEncerramento(shutdownLatch);
@@ -98,10 +107,13 @@ public class Main {
         }
     }
 
-    private static void executarMenu(Scanner scanner, InscricaoService service) {
+    private static void executarMenu(Scanner scanner, InscricaoService service, Integer alunoIdSessao) {
         while (true) {
             System.out.println("\n====================================================");
             System.out.println("  MS4 - INSCRIÇÃO EM PROCESSO SELETIVO (AjudaNois)");
+            if (alunoIdSessao != null) {
+                System.out.println("  Sessão ativa: ALUNO_ID = " + alunoIdSessao);
+            }
             System.out.println("====================================================");
             System.out.println("1 - Listar processos seletivos abertos");
             System.out.println("2 - Inscrever aluno em processo seletivo");
@@ -124,9 +136,9 @@ public class Main {
             try {
                 switch (escolha) {
                     case 1 -> exibirProcessosSeletivos(service, true);
-                    case 2 -> realizarInscricao(scanner, service);
-                    case 3 -> realizarCancelamento(scanner, service);
-                    case 4 -> exibirInscricoesDoAluno(scanner, service);
+                    case 2 -> realizarInscricao(scanner, service, alunoIdSessao);
+                    case 3 -> realizarCancelamento(scanner, service, alunoIdSessao);
+                    case 4 -> exibirInscricoesDoAluno(scanner, service, alunoIdSessao);
                     case 5 -> exibirInscritosDoProcesso(scanner, service);
                     case 6 -> {
                         service.popularDadosExemplo();
@@ -171,11 +183,14 @@ public class Main {
         }
     }
 
-    private static void realizarInscricao(Scanner scanner, InscricaoService service) throws SQLException {
-        exibirAlunos(service);
+    private static void realizarInscricao(Scanner scanner, InscricaoService service, Integer alunoIdSessao)
+            throws SQLException {
+        if (alunoIdSessao == null) {
+            exibirAlunos(service);
+        }
         exibirProcessosSeletivos(service, true);
 
-        int alunoId = lerInteiro(scanner, "Digite o ID do aluno: ");
+        int alunoId = alunoIdSessao != null ? alunoIdSessao : lerInteiro(scanner, "Digite o ID do aluno: ");
         int processoId = lerInteiro(scanner, "Digite o ID do processo seletivo: ");
 
         Inscricao inscricao = service.inscreverAluno(alunoId, processoId);
@@ -189,8 +204,9 @@ public class Main {
         );
     }
 
-    private static void realizarCancelamento(Scanner scanner, InscricaoService service) throws SQLException {
-        int alunoId = lerInteiro(scanner, "Digite o ID do aluno: ");
+    private static void realizarCancelamento(Scanner scanner, InscricaoService service, Integer alunoIdSessao)
+            throws SQLException {
+        int alunoId = alunoIdSessao != null ? alunoIdSessao : lerInteiro(scanner, "Digite o ID do aluno: ");
         int processoId = lerInteiro(scanner, "Digite o ID do processo seletivo: ");
 
         Inscricao cancelada = service.cancelarInscricao(alunoId, processoId);
@@ -200,8 +216,9 @@ public class Main {
         );
     }
 
-    private static void exibirInscricoesDoAluno(Scanner scanner, InscricaoService service) throws SQLException {
-        int alunoId = lerInteiro(scanner, "Digite o ID do aluno: ");
+    private static void exibirInscricoesDoAluno(Scanner scanner, InscricaoService service, Integer alunoIdSessao)
+            throws SQLException {
+        int alunoId = alunoIdSessao != null ? alunoIdSessao : lerInteiro(scanner, "Digite o ID do aluno: ");
         List<Inscricao> inscricoes = service.listarInscricoesPorAluno(alunoId);
 
         if (inscricoes.isEmpty()) {
@@ -284,8 +301,10 @@ public class Main {
 
     private static void exibirEReprocessarOutbox(Scanner scanner, InscricaoService service) throws SQLException {
         int pendentes = service.contarOutboxPendentes();
-        System.out.println("\n--- TRANSACTIONAL OUTBOX (RabbitMQ) ---");
-        System.out.println("Eventos PENDENTES de publicação: " + pendentes);
+        int recebidos = service.contarEventosRecebidos();
+        System.out.println("\n--- TRANSACTIONAL OUTBOX & DEDUPLICAÇÃO (RabbitMQ) ---");
+        System.out.println("Eventos PENDENTES de publicação : " + pendentes);
+        System.out.println("Eventos recebidos deduplicados  : " + recebidos);
 
         List<EventoOutbox> recentes = service.listarOutboxRecentes(10);
         for (EventoOutbox e : recentes) {
@@ -327,7 +346,8 @@ public class Main {
             return;
         }
         for (Aluno a : alunos) {
-            System.out.printf("ID: %d | Nome: %s | Login: %s%n", a.id, a.nome, a.login);
+            String login = (a.login == null || a.login.isBlank()) ? "-" : a.login;
+            System.out.printf("ID: %d | Nome: %s | Login: %s%n", a.id, a.nome, login);
         }
     }
 

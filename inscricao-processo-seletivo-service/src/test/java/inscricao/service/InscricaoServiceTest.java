@@ -87,8 +87,13 @@ class InscricaoServiceTest {
         assertEquals(0, service.contarOutboxPendentes());
         assertEquals(1, publisher.mensagens.size());
         MensagemPublicada msg = publisher.mensagens.get(0);
+        assertEquals("ajudanois.eventos", msg.exchange());
         assertEquals(RabbitMQConfig.EXCHANGE_EVENTOS, msg.exchange());
         assertEquals(RabbitMQConfig.RK_INSCRICAO_CRIADA, msg.routingKey());
+        assertNotNull(msg.messageId());
+        assertTrue(msg.messageId().startsWith("ms4-outbox-"));
+        assertTrue(msg.payload().contains("\"inscricao_id\""));
+        assertTrue(msg.payload().contains("\"processo_seletivo_id\""));
 
         AlunoInscritoEvent payload = mapper.readValue(msg.payload(), AlunoInscritoEvent.class);
         assertEquals(inscricao.id(), payload.inscricaoId());
@@ -345,7 +350,7 @@ class InscricaoServiceTest {
         assertTrue(condicao.getAsBoolean(), "Condição assíncrona não foi satisfeita dentro do tempo limite.");
     }
 
-    private record MensagemPublicada(String exchange, String routingKey, String payload) {
+    private record MensagemPublicada(String messageId, String exchange, String routingKey, String payload) {
     }
 
     private static final class FakePublisher implements EventPublisher {
@@ -355,7 +360,8 @@ class InscricaoServiceTest {
         volatile CountDownLatch bloquearAte;
 
         @Override
-        public void publicar(String exchange, String routingKey, String payloadJson) throws InterruptedException {
+        public void publicar(String messageId, String exchange, String routingKey, String payloadJson)
+                throws InterruptedException {
             CountDownLatch iniciada = publicacaoIniciada;
             if (iniciada != null) {
                 iniciada.countDown();
@@ -367,7 +373,7 @@ class InscricaoServiceTest {
             if (falhar.get()) {
                 throw new RuntimeException("Broker RabbitMQ indisponível (simulação de falha)");
             }
-            mensagens.add(new MensagemPublicada(exchange, routingKey, payloadJson));
+            mensagens.add(new MensagemPublicada(messageId, exchange, routingKey, payloadJson));
         }
     }
 }

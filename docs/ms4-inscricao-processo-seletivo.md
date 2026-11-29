@@ -4,85 +4,92 @@ Módulo Maven: [`inscricao-processo-seletivo-service/`](../inscricao-processo-se
 
 ## Responsabilidade
 
-Permitir que **alunos** consultem processos seletivos abertos (vinculados às suas respectivas **salas**), realizem ou cancelem sua inscrição e notifiquem os demais microsserviços (em especial o **Microsserviço 3**, onde o professor avalia e aceita monitores).
+Permitir que **alunos** consultem processos seletivos abertos (vinculados às suas respectivas **salas**), realizem ou cancelem sua inscrição e notifiquem os demais microsserviços (em especial o **Microsserviço 3**, onde o professor avalia e designa monitores).
 
 ---
 
 ## Arquitetura & Banco de Dados
 
-Segue o padrão **Database per Service** com MySQL 8.4 dedicado (`db-inscricao-ps`) e comunicação assíncrona via RabbitMQ (`ajudanois-rabbitmq`):
+Segue o padrão **Database per Service** com MySQL 8.4 dedicado (`db-inscricao-ps`) e comunicação assíncrona via RabbitMQ (`ajudanois-rabbitmq`) utilizando a biblioteca compartilhada **`atividade:mensageria:1.0`** (`ConexaoRabbitMQ`, `Publicador` e `Consumidor`):
 
 ```mermaid
 flowchart LR
-    MS1["MS1: Coordenador<br/>(aluno.*)"] --> EX["RabbitMQ Exchange<br/>ajudanois.events (topic)"]
+    MS1["MS1: Coordenador<br/>(aluno.*)"] --> EX["RabbitMQ Exchange<br/>ajudanois.eventos (topic)"]
     MS2["MS2: Salas<br/>(sala.*)"] --> EX
     MS3["MS3: Processo Seletivo<br/>(processo_seletivo.*)"] --> EX
 
-    EX --> Q1["ms4.alunos.sync"]
-    EX --> Q2["ms4.salas.sync"]
-    EX --> Q3["ms4.processos-seletivos.sync"]
+    EX --> QIN["inscricao.eventos<br/>(DLQ: inscricao.eventos.erros)"]
+    QIN --> MS4["MS4: Inscrição em Processo Seletivo"]
 
-    Q1 --> MS4["MS4: Inscrição em Processo Seletivo"]
-    Q2 --> MS4
-    Q3 --> MS4
-
-    MS4 <--> DB[("MySQL 8.4<br/>db-inscricao-ps<br/>+ eventos_outbox")]
-    MS4 -- "OutboxRelay + Publisher Confirms<br/>(inscricao.*)" --> EX
-    EX --> QOUT["ms3.inscricoes.processo-seletivo"]
+    MS4 <--> DB[("MySQL 8.4<br/>db-inscricao-ps<br/>+ eventos_outbox<br/>+ eventos_recebidos")]
+    MS4 -- "OutboxRelay + Publicador (Publisher Confirms)<br/>(inscricao.*)" --> EX
+    EX --> QOUT["processo_seletivo.eventos"]
     QOUT --> MS3
 ```
 
+### Fluxos Concorrentes (Threads Separadas)
+
+- **Thread principal (`Main`):** menu interativo da CLI (ou modo headless se `stdin` atingir EOF), suportando opcionalmente `ALUNO_ID` por variável de ambiente.
+- **Worker de recepção (`EventConsumer`):** `ScheduledExecutorService` a cada `1s` (`CONSUMER_POLL_MS`) consumindo da fila `inscricao.eventos` via `Consumidor.consumirLote` (`basicGet(fila, false)` + ACK manual).
+- **Worker de publicação (`OutboxRelay`):** `ScheduledExecutorService` a cada `2s` (`OUTBOX_RETRY_MS`) despachando lotes de até 100 eventos `PENDENTE` via `Publicador` com `messageId` único (`ms4-outbox-<id>`).
+
 ### Schema (`schema.sql`)
 
-- `alunos` — projeção local de alunos (`id`, `nome`, `login`).
-- `salas` — projeção local de salas (`id`, `nome`, `professor_id`, `professor_nome`).
+- `alunos` — projeção local de alunos (`id`, `nome`, `login` opcional, `ativo`, `atualizado_em`).
+- `salas` — projeção local de salas (`id`, `nome`, `professor_id`, `professor_nome`, `ativo`, `atualizado_em`).
 - `processos_seletivos` — projeção local de processos seletivos (`id`, `sala_id`, `professor_id`, `titulo`, `status`, `max_vagas`).
 - `inscricoes` — registros oficiais de inscrição (`id`, `aluno_id`, `processo_seletivo_id`, `sala_id`, `status`, `data_inscricao`) com restrição `UNIQUE (aluno_id, processo_seletivo_id)`.
-- `eventos_outbox` — fila transacional de saída (`exchange_name`, `routing_key`, `payload`, `status`, `tentativas`, `ultimo_erro`).
+- `eventos_recebidos` — tabela de deduplicação transacional (`message_id`, `routing_key`, `recebido_em`).
+- `eventos_outbox` — fila transacional de saída (`exchange_name`, `routing_key`, `payload`, `status`, `tentativas`, `ultimo_erro`, `criado_em`, `publicado_em`).
 
 ---
 
 ## Contratos de Mensageria (RabbitMQ)
 
-- **Exchange principal:** `ajudanois.events` (tipo `topic`, `durable = true`)
-- **Dead Letter Exchange / Queue:** `ajudanois.dlx` → `ms4.dlq`
+- **Exchange principal:** `ajudanois.eventos` (tipo `topic`, `durable = true`)
+- **Dead Letter Exchange / Queue:** `ajudanois.dlx` → `inscricao.eventos.erros`
+- **Padrão JSON:** `snake_case` (com `@JsonAlias` aceitando `camelCase` durante a integração).
 
-### Eventos consumidos pelo MS4 (ACK manual + `basicQos(10)`)
+### Eventos consumidos pelo MS4 (fila `inscricao.eventos`)
 
-| Fila durável | Binding | Payload JSON esperado |
+| Binding | Payload JSON esperado | Comportamento |
 | --- | --- | --- |
-| `ms4.alunos.sync` | `aluno.*` | `{"id": 1, "nome": "Ana Paula", "login": "ana.paula"}` |
-| `ms4.salas.sync` | `sala.*` | `{"id": 10, "nome": "Sistemas Distribuídos", "professorId": 100, "professorNome": "Prof. Ricardo"}` |
-| `ms4.processos-seletivos.sync` | `processo_seletivo.*` | `{"id": 1001, "salaId": 10, "professorId": 100, "titulo": "Monitoria FCCPD", "status": "ABERTO", "maxVagas": 2}` |
+| `aluno.criado` / `aluno.atualizado` | `{"id": 11, "nome": "Ana Paula"}` (`login` opcional) | `UPSERT` idempotente com `ativo = TRUE` |
+| `aluno.removido` | `{"id": 11}` | Remoção lógica (`ativo = FALSE`) preservando FKs |
+| `sala.criada` / `sala.atualizada` | `{"id": 10, "nome": "FCCPD"}` (`professor_id` / `professor_nome` opcionais) | `UPSERT` idempotente com `ativo = TRUE` |
+| `sala.removida` | `{"id": 10}` | Remoção lógica (`ativo = FALSE`) preservando FKs |
+| `processo_seletivo.publicado` / `processo_seletivo.encerrado` | `{"id": 1001, "sala_id": 10, "professor_id": 100, "titulo": "Monitoria FCCPD", "status": "ABERTO", "max_vagas": 2}` | `UPSERT` idempotente (reenfileira se sala ainda não chegou) |
 
-### Eventos publicados pelo MS4 (Publisher Confirms + `deliveryMode = 2`)
+### Eventos publicados pelo MS4 (via `Publicador` + Publisher Confirms)
 
-Fila durável pré-vinculada para o MS3: `ms3.inscricoes.processo-seletivo` (binding `inscricao.*`).
+Fila durável de saída: `processo_seletivo.eventos` (binding `inscricao.*`).
 
-| Routing Key | Payload JSON |
+| Routing Key | Payload JSON (`snake_case`) |
 | --- | --- |
-| `inscricao.criada` | `{"inscricaoId": 1, "alunoId": 1, "alunoNome": "Ana Paula", "processoSeletivoId": 1001, "salaId": 10, "salaNome": "Sistemas Distribuídos", "status": "INSCRITO", "dataInscricaoIso": "..."}` |
-| `inscricao.cancelada` | `{"inscricaoId": 1, "alunoId": 1, "processoSeletivoId": 1001, "salaId": 10, "canceladoEmIso": "..."}` |
+| `inscricao.criada` | `{"inscricao_id": 1, "aluno_id": 11, "aluno_nome": "Ana Paula", "processo_seletivo_id": 1001, "sala_id": 10, "sala_nome": "Sistemas Distribuídos", "status": "INSCRITO", "data_inscricao": "..."}` |
+| `inscricao.cancelada` | `{"inscricao_id": 1, "aluno_id": 11, "processo_seletivo_id": 1001, "sala_id": 10, "cancelado_em": "..."}` |
 
 ---
 
 ## Modelo de Consistência e Tolerância a Falhas
 
-1. **Consistência forte nas inscrições:** toda inscrição executa em transação ACID com `SELECT ... FOR UPDATE` na linha do processo seletivo e restrição `UNIQUE (aluno_id, processo_seletivo_id)`. Requisições concorrentes pelo mesmo aluno ou disputando as últimas vagas são serializadas e conflitos retornam erro determinístico (`INSCRICAO_DUPLICADA` / `VAGAS_ESGOTADAS`).
-2. **Consistência eventual nas projeções:** dados de `alunos`, `salas` e `processos_seletivos` chegam via RabbitMQ e são aplicados por `UPSERT` idempotente.
-3. **Tolerância a falhas (Transactional Outbox + ACK manual):**
-   - A gravação em `inscricoes` e em `eventos_outbox` ocorre na **mesma transação SQL**.
-   - Se o RabbitMQ cair durante uma inscrição, a inscrição permanece salva no MySQL e o `OutboxRelay` reprocessa os eventos `PENDENTE` automaticamente assim que o broker se recupera, usando **Publisher Confirms** antes de marcar `PUBLICADO`.
-   - No consumo, mensagens malformadas vão para `ms4.dlq` e falhas transitórias são reenfileiradas (`basicNack` com `requeue`).
+1. **Consistência forte nas inscrições:** toda inscrição executa em transação ACID com `SELECT ... FOR UPDATE` na linha do processo seletivo e restrição `UNIQUE (aluno_id, processo_seletivo_id)`.
+2. **Consistência eventual com deduplicação transacional:** projeções e `eventos_recebidos(message_id)` são gravados na mesma transação SQL antes do `basicAck`.
+3. **Tolerância a falhas (Transactional Outbox + Publisher Confirms + DLQ):**
+   - A gravação em `inscricoes` e em `eventos_outbox` ocorre no mesmo commit.
+   - Se o RabbitMQ cair ou não houver rota (`NO_ROUTE`), o evento permanece `PENDENTE` e é reenviado pelo `OutboxRelay` assim que o broker voltar.
+   - No consumo, payloads inválidos recebem `basicNack(..., requeue = false)` e seguem para `inscricao.eventos.erros`; falhas temporárias (banco ou evento fora de ordem) recebem `basicNack(..., requeue = true)`.
 
 ---
 
-## Como executar e testar
+## Como compilar, testar e executar
+
+> Pré-requisito: o módulo compartilhado `atividade:mensageria:1.0` deve estar instalado no repositório Maven local (`mvn clean install -pl mensageria -am` ou após o merge de `feat/mensageria-base-contratos`).
 
 ### Testes unitários e de integração (H2 em memória)
 
 ```bash
-mvn -B -pl inscricao-processo-seletivo-service -am test
+mvn -B clean package -pl inscricao-processo-seletivo-service -am
 ```
 
 ### Execução com Docker Compose
@@ -91,8 +98,6 @@ mvn -B -pl inscricao-processo-seletivo-service -am test
 # Subir RabbitMQ e o banco do MS4
 docker compose up -d rabbitmq db-inscricao-ps
 
-# Construir e abrir a CLI interativa do Microsserviço 4
+# Construir e abrir a CLI interativa do Microsserviço 4 (opcionalmente com -e ALUNO_ID=1)
 docker compose run --rm --build inscricao-processo-seletivo
 ```
-
-> Na CLI interativa, use a **opção 6** para popular dados de exemplo locais (`Alunos 1..3`, `Salas 10/20`, `Processos 1001..1003`), a **opção 8** para inspecionar/reprocessar o Outbox (ideal para demonstrar derrubando o container `ajudanois-rabbitmq`) e a **opção 9** para demonstrar consistência sob inscrições concorrentes.

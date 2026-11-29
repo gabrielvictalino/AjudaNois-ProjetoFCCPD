@@ -3,103 +3,91 @@ package inscricao.messaging;
 import com.rabbitmq.client.BuiltinExchangeType;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
-import com.rabbitmq.client.ConnectionFactory;
-import com.rabbitmq.client.MessageProperties;
 import com.rabbitmq.client.Return;
 import inscricao.config.AppConfig;
+import mensageria.ConexaoRabbitMQ;
+import mensageria.Publicador;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Publicador RabbitMQ com:
- * <ul>
- *   <li>Exchange e fila de saída duráveis;</li>
- *   <li>Mensagens persistentes ({@code deliveryMode = 2});</li>
- *   <li>Publisher Confirms ({@code confirmSelect} + {@code waitForConfirmsOrDie}) e
- *       {@code ReturnListener} para detectar mensagens não roteáveis ({@code mandatory = true})
- *       antes da marcação do outbox como publicado.</li>
- * </ul>
+ * Publicador RabbitMQ do Microsserviço 4 integrado à biblioteca {@code atividade:mensageria:1.0}.
+ *
+ * <p>Delega a publicação para {@link Publicador} ({@code confirmSelect()}, {@code ReturnListener},
+ * {@code mandatory = true}, {@code messageId}, {@code contentType = application/json},
+ * {@code deliveryMode = 2} e {@code waitForConfirmsOrDie(5000)}).
  */
 public class RabbitMQEventPublisher implements EventPublisher {
 
-    private static final long CONFIRM_TIMEOUT_MS = 5_000L;
-
-    private final ConnectionFactory factory;
-    private final AtomicReference<Return> mensagemRetornada = new AtomicReference<>();
+    private final ConexaoRabbitMQ conexaoRabbitMQ;
     private Connection connection;
-    private Channel channel;
+    private Publicador publicador;
 
     public RabbitMQEventPublisher(AppConfig config) {
-        this.factory = new ConnectionFactory();
-        this.factory.setHost(config.rabbitHost());
-        this.factory.setPort(config.rabbitPort());
-        this.factory.setUsername(config.rabbitUser());
-        this.factory.setPassword(config.rabbitPassword());
-        this.factory.setAutomaticRecoveryEnabled(true);
-        this.factory.setNetworkRecoveryInterval(3_000);
-        this.factory.setConnectionTimeout(5_000);
+        this.conexaoRabbitMQ = new ConexaoRabbitMQ(config.toMensageriaConfig());
     }
 
     @Override
-    public synchronized void publicar(String exchange, String routingKey, String payloadJson)
+    public synchronized void publicar(String messageId, String exchange, String routingKey, String payloadJson)
             throws IOException, TimeoutException, InterruptedException {
-        garantirCanalConectado();
-        mensagemRetornada.set(null);
-
-        channel.basicPublish(
-                exchange,
-                routingKey,
-                true,
-                MessageProperties.PERSISTENT_TEXT_PLAIN,
-                payloadJson.getBytes(StandardCharsets.UTF_8)
-        );
-        channel.waitForConfirmsOrDie(CONFIRM_TIMEOUT_MS);
-
-        // No RabbitMQ, basic.return chega antes de basic.ack quando mandatory=true falha no roteamento
-        Return retorno = mensagemRetornada.getAndSet(null);
-        validarRetornoRoteamento(retorno, exchange, routingKey);
-    }
-
-    static void validarRetornoRoteamento(Return retorno, String exchange, String routingKey) throws IOException {
-        if (retorno != null) {
-            throw new IOException(String.format(
-                    "Mensagem não roteável (mandatory=true): code=%d (%s), exchange='%s', routingKey='%s'",
-                    retorno.getReplyCode(),
-                    retorno.getReplyText(),
-                    exchange,
-                    routingKey
-            ));
+        garantirPublicadorConectado();
+        try {
+            publicador.publicar(messageId, exchange, routingKey, payloadJson);
+        } catch (IOException | TimeoutException e) {
+            fecharSilenciosamente();
+            throw e;
         }
     }
 
-    private void garantirCanalConectado() throws IOException, TimeoutException {
-        if (connection != null && connection.isOpen() && channel != null && channel.isOpen()) {
+    static void validarRetornoRoteamento(Return retorno, String exchange, String routingKey) throws IOException {
+        Publicador.validarRetornoRoteamento(retorno, exchange, routingKey);
+    }
+
+    private void garantirPublicadorConectado() throws IOException, TimeoutException {
+        if (connection != null && connection.isOpen() && publicador != null) {
             return;
         }
         fecharSilenciosamente();
 
-        connection = factory.newConnection("ms4-inscricao-publisher");
-        channel = connection.createChannel();
-        channel.confirmSelect();
-        channel.addReturnListener(retorno -> mensagemRetornada.compareAndSet(null, retorno));
+        connection = conexaoRabbitMQ.criarConexao("ms4-inscricao-publisher");
+        garantirTopologiaSaida(connection);
+        publicador = new Publicador(connection);
+    }
 
-        // Garante que exchange e fila durável de saída existam para evitar descarte silencioso
-        channel.exchangeDeclare(RabbitMQConfig.EXCHANGE_EVENTOS, BuiltinExchangeType.TOPIC, true);
-        channel.queueDeclare(RabbitMQConfig.QUEUE_INSCRICOES_SAIDA, true, false, false, null);
-        channel.queueBind(
-                RabbitMQConfig.QUEUE_INSCRICOES_SAIDA,
-                RabbitMQConfig.EXCHANGE_EVENTOS,
-                RabbitMQConfig.BINDING_INSCRICAO
-        );
+    private void garantirTopologiaSaida(Connection conn) throws IOException {
+        try (Channel setupChannel = conn.createChannel()) {
+            setupChannel.exchangeDeclare(RabbitMQConfig.EXCHANGE_EVENTOS, BuiltinExchangeType.TOPIC, true);
+            setupChannel.exchangeDeclare(RabbitMQConfig.EXCHANGE_DLX, BuiltinExchangeType.DIRECT, true);
+
+            setupChannel.queueDeclare(RabbitMQConfig.QUEUE_INSCRICOES_SAIDA_DLQ, true, false, false, null);
+            setupChannel.queueBind(
+                    RabbitMQConfig.QUEUE_INSCRICOES_SAIDA_DLQ,
+                    RabbitMQConfig.EXCHANGE_DLX,
+                    RabbitMQConfig.QUEUE_INSCRICOES_SAIDA_DLQ
+            );
+
+            setupChannel.queueDeclare(
+                    RabbitMQConfig.QUEUE_INSCRICOES_SAIDA,
+                    true,
+                    false,
+                    false,
+                    RabbitMQConfig.dlqArgumentsSaida()
+            );
+            setupChannel.queueBind(
+                    RabbitMQConfig.QUEUE_INSCRICOES_SAIDA,
+                    RabbitMQConfig.EXCHANGE_EVENTOS,
+                    RabbitMQConfig.BINDING_INSCRICAO
+            );
+        } catch (TimeoutException e) {
+            throw new IOException("Timeout ao fechar canal de setup da topologia de saída.", e);
+        }
     }
 
     private void fecharSilenciosamente() {
         try {
-            if (channel != null && channel.isOpen()) {
-                channel.close();
+            if (publicador != null) {
+                publicador.close();
             }
         } catch (Exception ignored) {
         }
@@ -109,7 +97,7 @@ public class RabbitMQEventPublisher implements EventPublisher {
             }
         } catch (Exception ignored) {
         }
-        channel = null;
+        publicador = null;
         connection = null;
     }
 

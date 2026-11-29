@@ -1,14 +1,8 @@
 package inscricao.messaging;
 
 /**
- * Abstração para publicação de eventos no broker de mensageria,
- * permitindo substituição determinística em testes unitários e simulações de falha.
+ * Abstração do publicador de eventos do MS4, estendendo {@link mensageria.rabbitmq.EventPublisher}
+ * da biblioteca compartilhada {@code atividade:mensageria:1.0}.
  */
-public interface EventPublisher extends AutoCloseable {
-
-    void publicar(String exchange, String routingKey, String payloadJson) throws Exception;
-
-    @Override
-    default void close() {
-    }
+public interface EventPublisher extends mensageria.rabbitmq.EventPublisher {
 }

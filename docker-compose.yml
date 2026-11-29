@@ -45,9 +45,7 @@ services:
       - coordenador_data:/var/lib/mysql
 
   inscricao-processo-seletivo:
-    build:
-      context: .
-      dockerfile: inscricao-processo-seletivo-service/Dockerfile
+    build: ./inscricao-processo-seletivo-service
     container_name: ajudanois-inscricao-ps
 
     stdin_open: true
@@ -61,7 +59,8 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: admin
       RABBITMQ_PASS: admin
-      OUTBOX_RETRY_MS: 5000
+      OUTBOX_RETRY_MS: 2000
+      CONSUMER_POLL_MS: 1000
 
     depends_on:
       - rabbitmq

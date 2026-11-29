@@ -11,15 +11,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Worker de reprocessamento do Transactional Outbox.
+ * Worker de publicação do Transactional Outbox do MS4 em thread dedicada.
  *
- * <p>Garante tolerância a falhas na comunicação com o RabbitMQ: se o broker cair durante uma
- * inscrição, o registro permanece em {@code eventos_outbox} com status {@code PENDENTE} e é
- * reenviado automaticamente assim que o broker voltar.
+ * <p>Separa a lógica de negócio da lógica de mensageria: busca eventos {@code PENDENTE} em lotes
+ * de até 100 ordenados por ID (intervalo padrão de 2s), gera {@code messageId} único
+ * ({@code ms4-outbox-<id>}) e delega o envio ao {@link EventPublisher} com Publisher Confirms.
  */
 public class OutboxRelay implements AutoCloseable {
 
-    private static final int LOTE_PADRAO = 50;
+    private static final int LOTE_PADRAO = 100;
     private static final long SHUTDOWN_GRACE_SECONDS = 2L;
 
     private final InscricaoRepository repository;
@@ -56,9 +56,7 @@ public class OutboxRelay implements AutoCloseable {
     }
 
     /**
-     * Solicita um despacho assíncrono imediato no scheduler do Outbox sem bloquear a thread
-     * chamadora (evitando latência em cascata quando o RabbitMQ está indisponível).
-     * Múltiplos chamados concorrentes são coalescidos em uma única tarefa pendente.
+     * Solicita um despacho assíncrono imediato sem bloquear a thread chamadora.
      */
     public void dispararAssincrono() {
         ScheduledExecutorService exec;
@@ -82,9 +80,9 @@ public class OutboxRelay implements AutoCloseable {
     }
 
     /**
-     * Tenta publicar todos os eventos pendentes no outbox.
+     * Publica até 100 eventos pendentes na outbox ordenados por ID.
      *
-     * @return quantidade de eventos efetivamente confirmados pelo broker nesta execução.
+     * @return quantidade de eventos confirmados pelo broker nesta execução.
      */
     public int despacharPendentes() {
         synchronized (dispatchLock) {
@@ -92,13 +90,14 @@ public class OutboxRelay implements AutoCloseable {
             try {
                 List<EventoOutbox> pendentes = repository.buscarOutboxPendentes(LOTE_PADRAO);
                 for (EventoOutbox evento : pendentes) {
+                    String messageId = "ms4-outbox-" + evento.id();
                     try {
-                        publisher.publicar(evento.exchangeName(), evento.routingKey(), evento.payload());
+                        publisher.publicar(messageId, evento.exchangeName(), evento.routingKey(), evento.payload());
                         repository.marcarOutboxPublicado(evento.id());
                         publicados++;
                         System.out.printf(
-                                "[OUTBOX] Evento #%d (%s) publicado e confirmado no RabbitMQ.%n",
-                                evento.id(), evento.routingKey()
+                                "[OUTBOX] Evento #%d (%s, messageId=%s) publicado e confirmado no RabbitMQ.%n",
+                                evento.id(), evento.routingKey(), messageId
                         );
                     } catch (Exception falha) {
                         repository.registrarFalhaOutbox(evento.id(), falha.getMessage());
@@ -106,7 +105,6 @@ public class OutboxRelay implements AutoCloseable {
                                 "[OUTBOX] Falha ao publicar evento #%d (%s) — permanecerá PENDENTE para retry: %s%n",
                                 evento.id(), evento.routingKey(), falha.getMessage()
                         );
-                        // Interrompe o lote se o broker estiver indisponível para tentar novamente no próximo ciclo
                         break;
                     }
                 }

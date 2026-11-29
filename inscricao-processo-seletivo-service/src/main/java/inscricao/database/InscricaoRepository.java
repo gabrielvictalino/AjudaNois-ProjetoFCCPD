@@ -44,77 +44,169 @@ public class InscricaoRepository {
     }
 
     // -------------------------------------------------------------------------
-    // Projeções locais (idempotentes — seguras para reentrega de mensagens)
+    // Projeções locais (idempotentes com deduplicação transacional via eventos_recebidos)
     // -------------------------------------------------------------------------
 
     public void upsertAluno(Aluno aluno) throws SQLException {
-        String updateSql = "UPDATE alunos SET nome = ?, login = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ?";
-        String insertSql = "INSERT INTO alunos (id, nome, login) VALUES (?, ?, ?)";
+        upsertAluno(null, null, aluno);
+    }
+
+    public boolean upsertAluno(String messageId, String routingKey, Aluno aluno) throws SQLException {
+        String updateSql = "UPDATE alunos SET nome = ?, login = ?, ativo = TRUE, atualizado_em = CURRENT_TIMESTAMP WHERE id = ?";
+        String insertSql = "INSERT INTO alunos (id, nome, login, ativo) VALUES (?, ?, ?, TRUE)";
+        String loginNormalizado = (aluno.login == null || aluno.login.isBlank()) ? null : aluno.login.trim();
 
         try (Connection conn = conexao.conectar()) {
-            try (PreparedStatement upd = conn.prepareStatement(updateSql)) {
-                upd.setString(1, aluno.nome);
-                upd.setString(2, aluno.login);
-                upd.setInt(3, aluno.id);
-                if (upd.executeUpdate() > 0) {
-                    return;
+            conn.setAutoCommit(false);
+            try {
+                if (!registrarEventoRecebidoSeNovo(conn, messageId, routingKey)) {
+                    conn.rollback();
+                    return false;
                 }
-            }
-            try (PreparedStatement ins = conn.prepareStatement(insertSql)) {
-                ins.setInt(1, aluno.id);
-                ins.setString(2, aluno.nome);
-                ins.setString(3, aluno.login);
-                ins.executeUpdate();
-            } catch (SQLIntegrityConstraintViolationException race) {
+                boolean atualizado;
                 try (PreparedStatement upd = conn.prepareStatement(updateSql)) {
                     upd.setString(1, aluno.nome);
-                    upd.setString(2, aluno.login);
+                    upd.setString(2, loginNormalizado);
                     upd.setInt(3, aluno.id);
-                    upd.executeUpdate();
+                    atualizado = upd.executeUpdate() > 0;
                 }
+                if (!atualizado) {
+                    try (PreparedStatement ins = conn.prepareStatement(insertSql)) {
+                        ins.setInt(1, aluno.id);
+                        ins.setString(2, aluno.nome);
+                        ins.setString(3, loginNormalizado);
+                        ins.executeUpdate();
+                    } catch (SQLIntegrityConstraintViolationException race) {
+                        try (PreparedStatement upd = conn.prepareStatement(updateSql)) {
+                            upd.setString(1, aluno.nome);
+                            upd.setString(2, loginNormalizado);
+                            upd.setInt(3, aluno.id);
+                            upd.executeUpdate();
+                        }
+                    }
+                }
+                conn.commit();
+                return true;
+            } catch (RuntimeException | SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        }
+    }
+
+    public boolean removerAluno(String messageId, String routingKey, int alunoId) throws SQLException {
+        String sql = "UPDATE alunos SET ativo = FALSE, atualizado_em = CURRENT_TIMESTAMP WHERE id = ?";
+        try (Connection conn = conexao.conectar()) {
+            conn.setAutoCommit(false);
+            try {
+                if (!registrarEventoRecebidoSeNovo(conn, messageId, routingKey)) {
+                    conn.rollback();
+                    return false;
+                }
+                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                    stmt.setInt(1, alunoId);
+                    stmt.executeUpdate();
+                }
+                conn.commit();
+                return true;
+            } catch (RuntimeException | SQLException e) {
+                conn.rollback();
+                throw e;
             }
         }
     }
 
     public void upsertSala(Sala sala) throws SQLException {
+        upsertSala(null, null, sala);
+    }
+
+    public boolean upsertSala(String messageId, String routingKey, Sala sala) throws SQLException {
         int professorId = (sala.professor != null) ? sala.professor.id : 0;
         String professorNome = (sala.professor != null && sala.professor.nome != null)
                 ? sala.professor.nome
                 : "Professor não informado";
 
-        String updateSql = "UPDATE salas SET nome = ?, professor_id = ?, professor_nome = ?, "
+        String updateSql = "UPDATE salas SET nome = ?, professor_id = ?, professor_nome = ?, ativo = TRUE, "
                 + "atualizado_em = CURRENT_TIMESTAMP WHERE id = ?";
-        String insertSql = "INSERT INTO salas (id, nome, professor_id, professor_nome) VALUES (?, ?, ?, ?)";
+        String insertSql = "INSERT INTO salas (id, nome, professor_id, professor_nome, ativo) VALUES (?, ?, ?, ?, TRUE)";
 
         try (Connection conn = conexao.conectar()) {
-            try (PreparedStatement upd = conn.prepareStatement(updateSql)) {
-                upd.setString(1, sala.nome);
-                upd.setInt(2, professorId);
-                upd.setString(3, professorNome);
-                upd.setInt(4, sala.id);
-                if (upd.executeUpdate() > 0) {
-                    return;
+            conn.setAutoCommit(false);
+            try {
+                if (!registrarEventoRecebidoSeNovo(conn, messageId, routingKey)) {
+                    conn.rollback();
+                    return false;
                 }
-            }
-            try (PreparedStatement ins = conn.prepareStatement(insertSql)) {
-                ins.setInt(1, sala.id);
-                ins.setString(2, sala.nome);
-                ins.setInt(3, professorId);
-                ins.setString(4, professorNome);
-                ins.executeUpdate();
-            } catch (SQLIntegrityConstraintViolationException race) {
+                boolean atualizado;
                 try (PreparedStatement upd = conn.prepareStatement(updateSql)) {
                     upd.setString(1, sala.nome);
                     upd.setInt(2, professorId);
                     upd.setString(3, professorNome);
                     upd.setInt(4, sala.id);
-                    upd.executeUpdate();
+                    atualizado = upd.executeUpdate() > 0;
                 }
+                if (!atualizado) {
+                    try (PreparedStatement ins = conn.prepareStatement(insertSql)) {
+                        ins.setInt(1, sala.id);
+                        ins.setString(2, sala.nome);
+                        ins.setInt(3, professorId);
+                        ins.setString(4, professorNome);
+                        ins.executeUpdate();
+                    } catch (SQLIntegrityConstraintViolationException race) {
+                        try (PreparedStatement upd = conn.prepareStatement(updateSql)) {
+                            upd.setString(1, sala.nome);
+                            upd.setInt(2, professorId);
+                            upd.setString(3, professorNome);
+                            upd.setInt(4, sala.id);
+                            upd.executeUpdate();
+                        }
+                    }
+                }
+                conn.commit();
+                return true;
+            } catch (RuntimeException | SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        }
+    }
+
+    public boolean removerSala(String messageId, String routingKey, int salaId) throws SQLException {
+        String sql = "UPDATE salas SET ativo = FALSE, atualizado_em = CURRENT_TIMESTAMP WHERE id = ?";
+        try (Connection conn = conexao.conectar()) {
+            conn.setAutoCommit(false);
+            try {
+                if (!registrarEventoRecebidoSeNovo(conn, messageId, routingKey)) {
+                    conn.rollback();
+                    return false;
+                }
+                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                    stmt.setInt(1, salaId);
+                    stmt.executeUpdate();
+                }
+                conn.commit();
+                return true;
+            } catch (RuntimeException | SQLException e) {
+                conn.rollback();
+                throw e;
             }
         }
     }
 
     public void upsertProcessoSeletivo(
+            int id,
+            int salaId,
+            int professorId,
+            String titulo,
+            StatusProcessoSeletivo status,
+            int maxVagas
+    ) throws SQLException {
+        upsertProcessoSeletivo(null, null, id, salaId, professorId, titulo, status, maxVagas);
+    }
+
+    public boolean upsertProcessoSeletivo(
+            String messageId,
+            String routingKey,
             int id,
             int salaId,
             int professorId,
@@ -128,33 +220,20 @@ public class InscricaoRepository {
                 + "VALUES (?, ?, ?, ?, ?, ?)";
 
         try (Connection conn = conexao.conectar()) {
-            if (!existeSala(conn, salaId)) {
-                throw new RegraDeNegocioException(
-                        TipoErro.SALA_NAO_ENCONTRADA,
-                        "Sala com ID " + salaId + " não encontrada para vincular ao processo seletivo " + id + "."
-                );
-            }
-
-            try (PreparedStatement upd = conn.prepareStatement(updateSql)) {
-                upd.setInt(1, salaId);
-                upd.setInt(2, professorId);
-                upd.setString(3, titulo);
-                upd.setString(4, status.name());
-                upd.setInt(5, Math.max(0, maxVagas));
-                upd.setInt(6, id);
-                if (upd.executeUpdate() > 0) {
-                    return;
+            conn.setAutoCommit(false);
+            try {
+                if (!registrarEventoRecebidoSeNovo(conn, messageId, routingKey)) {
+                    conn.rollback();
+                    return false;
                 }
-            }
-            try (PreparedStatement ins = conn.prepareStatement(insertSql)) {
-                ins.setInt(1, id);
-                ins.setInt(2, salaId);
-                ins.setInt(3, professorId);
-                ins.setString(4, titulo);
-                ins.setString(5, status.name());
-                ins.setInt(6, Math.max(0, maxVagas));
-                ins.executeUpdate();
-            } catch (SQLIntegrityConstraintViolationException race) {
+                if (!existeSala(conn, salaId)) {
+                    throw new RegraDeNegocioException(
+                            TipoErro.SALA_NAO_ENCONTRADA,
+                            "Sala com ID " + salaId + " não encontrada para vincular ao processo seletivo " + id + "."
+                    );
+                }
+
+                boolean atualizado;
                 try (PreparedStatement upd = conn.prepareStatement(updateSql)) {
                     upd.setInt(1, salaId);
                     upd.setInt(2, professorId);
@@ -162,9 +241,44 @@ public class InscricaoRepository {
                     upd.setString(4, status.name());
                     upd.setInt(5, Math.max(0, maxVagas));
                     upd.setInt(6, id);
-                    upd.executeUpdate();
+                    atualizado = upd.executeUpdate() > 0;
                 }
+                if (!atualizado) {
+                    try (PreparedStatement ins = conn.prepareStatement(insertSql)) {
+                        ins.setInt(1, id);
+                        ins.setInt(2, salaId);
+                        ins.setInt(3, professorId);
+                        ins.setString(4, titulo);
+                        ins.setString(5, status.name());
+                        ins.setInt(6, Math.max(0, maxVagas));
+                        ins.executeUpdate();
+                    } catch (SQLIntegrityConstraintViolationException race) {
+                        try (PreparedStatement upd = conn.prepareStatement(updateSql)) {
+                            upd.setInt(1, salaId);
+                            upd.setInt(2, professorId);
+                            upd.setString(3, titulo);
+                            upd.setString(4, status.name());
+                            upd.setInt(5, Math.max(0, maxVagas));
+                            upd.setInt(6, id);
+                            upd.executeUpdate();
+                        }
+                    }
+                }
+                conn.commit();
+                return true;
+            } catch (RuntimeException | SQLException e) {
+                conn.rollback();
+                throw e;
             }
+        }
+    }
+
+    public int contarEventosRecebidos() throws SQLException {
+        String sql = "SELECT COUNT(*) FROM eventos_recebidos";
+        try (Connection conn = conexao.conectar();
+             PreparedStatement stmt = conn.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
+            return rs.next() ? rs.getInt(1) : 0;
         }
     }
 
@@ -173,16 +287,17 @@ public class InscricaoRepository {
     // -------------------------------------------------------------------------
 
     public List<Aluno> listarAlunos() throws SQLException {
-        String sql = "SELECT id, nome, login FROM alunos ORDER BY id";
+        String sql = "SELECT id, nome, login FROM alunos WHERE ativo = TRUE ORDER BY id";
         List<Aluno> resultado = new ArrayList<>();
         try (Connection conn = conexao.conectar();
              PreparedStatement stmt = conn.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {
             while (rs.next()) {
+                String login = rs.getString("login");
                 resultado.add(new Aluno(
                         rs.getInt("id"),
                         rs.getString("nome"),
-                        rs.getString("login"),
+                        login != null ? login : "",
                         ""
                 ));
             }
@@ -191,16 +306,17 @@ public class InscricaoRepository {
     }
 
     public Optional<Aluno> buscarAlunoPorId(int alunoId) throws SQLException {
-        String sql = "SELECT id, nome, login FROM alunos WHERE id = ?";
+        String sql = "SELECT id, nome, login FROM alunos WHERE id = ? AND ativo = TRUE";
         try (Connection conn = conexao.conectar();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, alunoId);
             try (ResultSet rs = stmt.executeQuery()) {
                 if (rs.next()) {
+                    String login = rs.getString("login");
                     return Optional.of(new Aluno(
                             rs.getInt("id"),
                             rs.getString("nome"),
-                            rs.getString("login"),
+                            login != null ? login : "",
                             ""
                     ));
                 }
@@ -210,7 +326,7 @@ public class InscricaoRepository {
     }
 
     public List<Sala> listarSalas() throws SQLException {
-        String sql = "SELECT id, nome, professor_id, professor_nome FROM salas ORDER BY id";
+        String sql = "SELECT id, nome, professor_id, professor_nome FROM salas WHERE ativo = TRUE ORDER BY id";
         List<Sala> resultado = new ArrayList<>();
         try (Connection conn = conexao.conectar();
              PreparedStatement stmt = conn.prepareStatement(sql);
@@ -243,7 +359,7 @@ public class InscricaoRepository {
                   JOIN salas s ON s.id = ps.sala_id
                   LEFT JOIN inscricoes i ON i.processo_seletivo_id = ps.id AND i.status = 'INSCRITO'
                 """
-                + (apenasAbertos ? " WHERE ps.status = 'ABERTO' " : " ")
+                + (apenasAbertos ? " WHERE ps.status = 'ABERTO' AND s.ativo = TRUE " : " ")
                 + """
                  GROUP BY ps.id, ps.sala_id, s.nome, ps.professor_id, s.professor_nome, ps.titulo, ps.status, ps.max_vagas
                  ORDER BY ps.id
@@ -602,8 +718,25 @@ public class InscricaoRepository {
     // Helpers internos
     // -------------------------------------------------------------------------
 
+    private boolean registrarEventoRecebidoSeNovo(Connection conn, String messageId, String routingKey)
+            throws SQLException {
+        if (messageId == null || messageId.isBlank()) {
+            return true;
+        }
+        String rk = (routingKey == null || routingKey.isBlank()) ? "desconhecido" : routingKey;
+        String sql = "INSERT INTO eventos_recebidos (message_id, routing_key) VALUES (?, ?)";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, messageId.trim());
+            stmt.setString(2, rk);
+            stmt.executeUpdate();
+            return true;
+        } catch (SQLIntegrityConstraintViolationException duplicado) {
+            return false;
+        }
+    }
+
     private boolean existeSala(Connection conn, int salaId) throws SQLException {
-        try (PreparedStatement stmt = conn.prepareStatement("SELECT 1 FROM salas WHERE id = ?")) {
+        try (PreparedStatement stmt = conn.prepareStatement("SELECT 1 FROM salas WHERE id = ? AND ativo = TRUE")) {
             stmt.setInt(1, salaId);
             try (ResultSet rs = stmt.executeQuery()) {
                 return rs.next();
@@ -612,7 +745,7 @@ public class InscricaoRepository {
     }
 
     private String buscarNomeAluno(Connection conn, int alunoId) throws SQLException {
-        try (PreparedStatement stmt = conn.prepareStatement("SELECT nome FROM alunos WHERE id = ?")) {
+        try (PreparedStatement stmt = conn.prepareStatement("SELECT nome FROM alunos WHERE id = ? AND ativo = TRUE")) {
             stmt.setInt(1, alunoId);
             try (ResultSet rs = stmt.executeQuery()) {
                 return rs.next() ? rs.getString("nome") : null;
@@ -626,6 +759,7 @@ public class InscricaoRepository {
                   FROM processos_seletivos ps
                   JOIN salas s ON s.id = ps.sala_id
                  WHERE ps.id = ?
+                   AND s.ativo = TRUE
                    FOR UPDATE
                 """;
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {

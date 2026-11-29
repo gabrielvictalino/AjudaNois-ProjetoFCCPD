@@ -1,10 +1,15 @@
 package inscricao.model;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * Contratos de eventos JSON trocados via RabbitMQ entre o Microsserviço 4
- * e os demais microsserviços do sistema AjudaNois.
+ * Contratos de eventos JSON trocados via RabbitMQ (exchange {@code ajudanois.eventos})
+ * entre o Microsserviço 4 e os demais microsserviços do sistema AjudaNois.
+ *
+ * <p>Serializa oficialmente em {@code snake_case} (conforme registro técnico) e aceita
+ * {@code camelCase} na desserialização via {@code @JsonAlias} para compatibilidade durante a integração.
  */
 public final class Eventos {
 
@@ -13,12 +18,25 @@ public final class Eventos {
 
     /**
      * Evento publicado pelo Microsserviço 1 (Coordenador) ao cadastrar/atualizar um aluno.
+     * O campo {@code login} é opcional (o MS1 publica {@code id} e {@code nome}, sem senha).
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record AlunoSyncEvent(
             int id,
             String nome,
             String login
+    ) {
+        public AlunoSyncEvent(int id, String nome) {
+            this(id, nome, null);
+        }
+    }
+
+    /**
+     * Evento de remoção lógica ({@code aluno.removido}, {@code sala.removida}).
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record RemocaoSyncEvent(
+            int id
     ) {
     }
 
@@ -29,9 +47,12 @@ public final class Eventos {
     public record SalaSyncEvent(
             int id,
             String nome,
-            int professorId,
-            String professorNome
+            @JsonProperty("professor_id") @JsonAlias("professorId") Integer professorId,
+            @JsonProperty("professor_nome") @JsonAlias("professorNome") String professorNome
     ) {
+        public SalaSyncEvent(int id, String nome) {
+            this(id, nome, null, null);
+        }
     }
 
     /**
@@ -40,28 +61,28 @@ public final class Eventos {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ProcessoSeletivoSyncEvent(
             int id,
-            int salaId,
-            int professorId,
+            @JsonProperty("sala_id") @JsonAlias("salaId") int salaId,
+            @JsonProperty("professor_id") @JsonAlias("professorId") int professorId,
             String titulo,
             String status,
-            int maxVagas
+            @JsonProperty("max_vagas") @JsonAlias("maxVagas") int maxVagas
     ) {
     }
 
     /**
      * Evento publicado pelo Microsserviço 4 quando um aluno se inscreve em um processo seletivo.
-     * Consumido pelo Microsserviço 3 para que o professor avalie e aceite monitores.
+     * Consumido pelo Microsserviço 3 para que o professor avalie e designe monitores.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record AlunoInscritoEvent(
-            long inscricaoId,
-            int alunoId,
-            String alunoNome,
-            int processoSeletivoId,
-            int salaId,
-            String salaNome,
+            @JsonProperty("inscricao_id") @JsonAlias("inscricaoId") long inscricaoId,
+            @JsonProperty("aluno_id") @JsonAlias("alunoId") int alunoId,
+            @JsonProperty("aluno_nome") @JsonAlias("alunoNome") String alunoNome,
+            @JsonProperty("processo_seletivo_id") @JsonAlias("processoSeletivoId") int processoSeletivoId,
+            @JsonProperty("sala_id") @JsonAlias("salaId") int salaId,
+            @JsonProperty("sala_nome") @JsonAlias("salaNome") String salaNome,
             String status,
-            String dataInscricaoIso
+            @JsonProperty("data_inscricao") @JsonAlias("dataInscricaoIso") String dataInscricao
     ) {
     }
 
@@ -70,11 +91,11 @@ public final class Eventos {
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record InscricaoCanceladaEvent(
-            long inscricaoId,
-            int alunoId,
-            int processoSeletivoId,
-            int salaId,
-            String canceladoEmIso
+            @JsonProperty("inscricao_id") @JsonAlias("inscricaoId") long inscricaoId,
+            @JsonProperty("aluno_id") @JsonAlias("alunoId") int alunoId,
+            @JsonProperty("processo_seletivo_id") @JsonAlias("processoSeletivoId") int processoSeletivoId,
+            @JsonProperty("sala_id") @JsonAlias("salaId") int salaId,
+            @JsonProperty("cancelado_em") @JsonAlias("canceladoEmIso") String canceladoEm
     ) {
     }
 }

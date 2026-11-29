@@ -38,7 +38,7 @@ class MainTest {
 
         ObjectMapper mapper = new ObjectMapper();
         InscricaoRepository repository = new InscricaoRepository(conexao);
-        OutboxRelay relay = new OutboxRelay(repository, (ex, rk, body) -> {}, 60_000);
+        OutboxRelay relay = new OutboxRelay(repository, (msgId, ex, rk, body) -> {}, 60_000);
         service = new InscricaoService(repository, relay, mapper);
     }
 
@@ -100,6 +100,23 @@ class MainTest {
         } finally {
             scanner.close();
             executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void deveUsarAlunoIdFixoDaSessaoQuandoInformado() throws Exception {
+        service.popularDadosExemplo();
+        // Opção 2 (Inscrever) -> processo 1001 (sem pedir ID do aluno) -> Opção 0 (Sair)
+        byte[] entrada = "2\n1001\n0\n".getBytes(StandardCharsets.UTF_8);
+        Scanner scanner = new Scanner(new ByteArrayInputStream(entrada), StandardCharsets.UTF_8);
+        CountDownLatch shutdownLatch = new CountDownLatch(1);
+
+        try {
+            Main.executarMenuOuHeadless(scanner, service, shutdownLatch, 1);
+            assertEquals(1, service.listarInscricoesPorAluno(1).size());
+            assertEquals(1001, service.listarInscricoesPorAluno(1).get(0).processoSeletivoId());
+        } finally {
+            scanner.close();
         }
     }
 }
