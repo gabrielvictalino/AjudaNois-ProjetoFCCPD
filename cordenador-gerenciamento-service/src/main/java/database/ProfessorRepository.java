@@ -147,7 +147,9 @@ public class ProfessorRepository {
                     "professor.criado",
                     Map.of(
                         "id", professor.getId(),
-                        "nome", professor.getNome()
+                        "nome", professor.getNome(),
+                        "login", professor.getLogin(),
+                        "senha", professor.getSenha()
                     )
                 );
 
