@@ -47,6 +47,29 @@ services:
       db-atividades:
         condition: service_healthy
 
+  login:
+    build:
+      context: .
+      dockerfile: login-service/Dockerfile
+    container_name: ajudanois-login
+    ports:
+      - "8087:8087"
+    environment:
+      DB_URL: "jdbc:mysql://db-login:3306/login_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_USER: login
+      DB_PASSWORD: ${DB_SENHA:-senha}
+      RABBITMQ_HOST: rabbitmq
+      COORDENADOR_ID: ${COORDENADOR_ID:-1}
+      COORDENADOR_LOGIN: ${COORDENADOR_LOGIN:-}
+      COORDENADOR_SENHA: ${COORDENADOR_SENHA:-}
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db-login:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 25s
+
   # Bancos de dados: um MySQL por microsserviço.
 
   db-coordenador: # MS1 — gerenciamento

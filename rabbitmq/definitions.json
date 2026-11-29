@@ -1,0 +1,107 @@
+{
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "users": [
+    {
+      "name": "admin",
+      "password_hash": "oGb8CokG8l67uZHS4nYnORuvhB4Qys9v1PhQ7DxPvn1qR0G7",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": [
+        "administrator"
+      ]
+    }
+  ],
+  "permissions": [
+    {
+      "user": "admin",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "ajudanois.eventos",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "ajudanois.login.dlx",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "login.eventos",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "ajudanois.login.dlx",
+        "x-dead-letter-routing-key": "login.erro"
+      }
+    },
+    {
+      "name": "login.eventos.erros",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "login.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "login.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.removido",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "login.eventos",
+      "destination_type": "queue",
+      "routing_key": "professor.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "login.eventos",
+      "destination_type": "queue",
+      "routing_key": "professor.removido",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.login.dlx",
+      "vhost": "/",
+      "destination": "login.eventos.erros",
+      "destination_type": "queue",
+      "routing_key": "login.erro",
+      "arguments": {}
+    }
+  ]
+}
