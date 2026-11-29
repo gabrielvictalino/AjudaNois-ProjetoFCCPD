@@ -59,6 +59,15 @@
       "auto_delete": false,
       "internal": false,
       "arguments": {}
+    },
+    {
+      "name": "ajudanois.processo-seletivo.dlx",
+      "type": "direct",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
     }
   ],
   "queues": [
@@ -112,6 +121,23 @@
       "durable": true,
       "auto_delete": false,
       "arguments": {}
+    },
+    {
+      "name": "processo_seletivo.eventos",
+      "arguments": {
+        "x-dead-letter-exchange": "ajudanois.processo-seletivo.dlx",
+        "x-dead-letter-routing-key": "processo_seletivo.erro"
+      },
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false
+    },
+    {
+      "name": "processo_seletivo.eventos.erros",
+      "arguments": {},
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false
     }
   ],
   "bindings": [
@@ -377,6 +403,102 @@
       "destination": "login.eventos.erros",
       "destination_type": "queue",
       "routing_key": "login.erro",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "professor.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "professor.atualizado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "professor.removido",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.atualizado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.removido",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.criada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.atualizada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.removida",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "inscricao.criada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos",
+      "destination_type": "queue",
+      "routing_key": "inscricao.cancelada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.processo-seletivo.dlx",
+      "vhost": "/",
+      "destination": "processo_seletivo.eventos.erros",
+      "destination_type": "queue",
+      "routing_key": "processo_seletivo.erro",
       "arguments": {}
     }
   ]
