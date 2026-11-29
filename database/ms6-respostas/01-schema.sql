@@ -4,12 +4,14 @@
 
 CREATE TABLE IF NOT EXISTS alunos (
     id   INT          PRIMARY KEY,
-    nome VARCHAR(150) NOT NULL
+    nome VARCHAR(150) NOT NULL,
+    ativo BOOLEAN     NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS salas (
     id   INT          PRIMARY KEY,
-    nome VARCHAR(150) NOT NULL
+    nome VARCHAR(150) NOT NULL,
+    ativo BOOLEAN     NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS matriculas (

@@ -17,6 +17,7 @@
         <module>cliente</module>
         <module>cordenador-gerenciamento-service</module>
         <module>login-service</module>
+        <module>resposta-atividade-service</module>
     </modules>
 
     <properties>
