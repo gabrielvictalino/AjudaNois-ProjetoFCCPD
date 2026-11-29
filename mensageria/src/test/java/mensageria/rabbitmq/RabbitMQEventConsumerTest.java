@@ -19,7 +19,8 @@ class RabbitMQEventConsumerTest {
 
     @Test
     void deveIsolarTopologiaDeRetryEDlqPorMicrosservico() {
-        assertEquals("ms5.dlq", TopologiaRabbitMQ.dlqQueue("MS5"));
+        assertEquals("ajudanois.eventos", TopologiaRabbitMQ.EXCHANGE_EVENTOS);
+        assertEquals("ms5.eventos.erros", TopologiaRabbitMQ.dlqQueue("MS5"));
         assertEquals("ms5.retry", TopologiaRabbitMQ.retryExchange("ms5"));
         assertEquals("ms5.retry.return", TopologiaRabbitMQ.retryReturnExchange("ms5"));
         assertEquals("ms5.sync.retry", TopologiaRabbitMQ.retryQueue("ms5"));

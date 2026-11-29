@@ -18,7 +18,7 @@ public record MensageriaConfig(
                 Integer.parseInt(envOrDefault("RABBITMQ_PORT", "5672")),
                 envOrDefault("RABBITMQ_USER", "admin"),
                 envOrDefault("RABBITMQ_PASS", "admin"),
-                Long.parseLong(envOrDefault("OUTBOX_RETRY_MS", "5000"))
+                Long.parseLong(envOrDefault("OUTBOX_RETRY_MS", "2000"))
         );
     }
 

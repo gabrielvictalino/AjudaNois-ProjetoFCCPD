@@ -7,6 +7,9 @@ import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.DeliverCallback;
+import mensageria.ConexaoRabbitMQ;
+import mensageria.MensagemHandler;
+import mensageria.MensagemRecebida;
 import mensageria.config.MensageriaConfig;
 import mensageria.rabbitmq.TopologiaRabbitMQ.FilaBinding;
 
@@ -46,7 +49,7 @@ public class RabbitMQEventConsumer implements AutoCloseable {
     private final String serviceId;
     private final MensageriaConfig config;
     private final List<FilaBinding> bindings;
-    private final MessageHandler handler;
+    private final MensagemHandler handler;
     private final int prefetch;
     private final int retryDelayMs;
     private final int maxRetries;
@@ -77,7 +80,44 @@ public class RabbitMQEventConsumer implements AutoCloseable {
             String serviceId,
             MensageriaConfig config,
             List<FilaBinding> bindings,
+            MensagemHandler handler
+    ) {
+        this(
+                serviceId,
+                config,
+                bindings,
+                handler,
+                TopologiaRabbitMQ.PREFETCH_PADRAO,
+                TopologiaRabbitMQ.RETRY_DELAY_PADRAO_MS,
+                TopologiaRabbitMQ.MAX_RETRIES_PADRAO
+        );
+    }
+
+    public RabbitMQEventConsumer(
+            String serviceId,
+            MensageriaConfig config,
+            List<FilaBinding> bindings,
             MessageHandler handler,
+            int prefetch,
+            int retryDelayMs,
+            int maxRetries
+    ) {
+        this(
+                serviceId,
+                config,
+                bindings,
+                msg -> Objects.requireNonNull(handler, "handler é obrigatório").processar(msg.routingKey(), msg.payload()),
+                prefetch,
+                retryDelayMs,
+                maxRetries
+        );
+    }
+
+    public RabbitMQEventConsumer(
+            String serviceId,
+            MensageriaConfig config,
+            List<FilaBinding> bindings,
+            MensagemHandler handler,
             int prefetch,
             int retryDelayMs,
             int maxRetries
@@ -104,13 +144,18 @@ public class RabbitMQEventConsumer implements AutoCloseable {
     }
 
     /**
-     * Executa diretamente o {@link MessageHandler} (útil para testes unitários sem broker).
+     * Executa diretamente o handler (útil para testes unitários sem broker).
      */
     public void processarMensagem(String routingKey, String payloadJson) throws Exception {
-        if (routingKey == null || routingKey.isBlank()) {
+        processarMensagem(new MensagemRecebida(null, routingKey, payloadJson, 0L, false));
+    }
+
+    public void processarMensagem(MensagemRecebida mensagem) throws Exception {
+        Objects.requireNonNull(mensagem, "mensagem é obrigatória");
+        if (mensagem.routingKey() == null || mensagem.routingKey().isBlank()) {
             throw new IllegalArgumentException("Routing key vazia.");
         }
-        handler.processar(routingKey, payloadJson);
+        handler.processar(mensagem);
     }
 
     public AcaoFalha classificarFalha(Throwable erro, int tentativasRetryAtuais) {
@@ -164,14 +209,7 @@ public class RabbitMQEventConsumer implements AutoCloseable {
     private void conectarEConsumirLoop() {
         while (rodando.get()) {
             try {
-                ConnectionFactory factory = new ConnectionFactory();
-                factory.setHost(config.rabbitHost());
-                factory.setPort(config.rabbitPort());
-                factory.setUsername(config.rabbitUser());
-                factory.setPassword(config.rabbitPassword());
-                factory.setAutomaticRecoveryEnabled(true);
-                factory.setNetworkRecoveryInterval(3_000);
-                factory.setConnectionTimeout(5_000);
+                ConnectionFactory factory = ConexaoRabbitMQ.criarFactory(config);
 
                 connection = factory.newConnection(serviceId + "-consumer");
                 channel = connection.createChannel();
@@ -241,11 +279,15 @@ public class RabbitMQEventConsumer implements AutoCloseable {
         DeliverCallback callback = (consumerTag, delivery) -> {
             long tag = delivery.getEnvelope().getDeliveryTag();
             String routingKey = delivery.getEnvelope().getRoutingKey();
+            String messageId = delivery.getProperties() != null ? delivery.getProperties().getMessageId() : null;
             String body = new String(delivery.getBody(), StandardCharsets.UTF_8);
             int tentativasAtuais = extrairTentativasRetry(delivery.getProperties());
+            MensagemRecebida mensagem = new MensagemRecebida(
+                    messageId, routingKey, body, tag, delivery.getEnvelope().isRedeliver()
+            );
 
             try {
-                processarMensagem(routingKey, body);
+                processarMensagem(mensagem);
                 ch.basicAck(tag, false);
                 System.out.printf("[%s-CONSUMER] Evento '%s' processado e confirmado (ACK).%n",
                         serviceId.toUpperCase(), routingKey);

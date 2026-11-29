@@ -49,21 +49,23 @@ class OutboxRelayTest {
     }
 
     @Test
-    void deveManterPendenteNaQuedaDoBrokerERecuperarQuandoVoltar() throws Exception {
+    void deveManterPendenteNaQuedaDoBrokerERecuperarComMessageIdsUnicos() throws Exception {
         try (Connection conn = conexao.conectar()) {
             conn.setAutoCommit(false);
-            repository.inserir(conn, TopologiaRabbitMQ.EXCHANGE_EVENTOS, TopologiaRabbitMQ.RK_ALUNO_CRIADO, "{\"id\":1}");
-            repository.inserir(conn, TopologiaRabbitMQ.EXCHANGE_EVENTOS, TopologiaRabbitMQ.RK_ALUNO_CRIADO, "{\"id\":2}");
+            repository.inserir(conn, TopologiaRabbitMQ.EXCHANGE_EVENTOS, TopologiaRabbitMQ.RK_ALUNO_CRIADO, "{\"id\":1,\"nome\":\"Ana\"}");
+            repository.inserir(conn, TopologiaRabbitMQ.EXCHANGE_EVENTOS, TopologiaRabbitMQ.RK_ALUNO_CRIADO, "{\"id\":2,\"nome\":\"Bruno\"}");
             conn.commit();
         }
 
         AtomicBoolean brokerOnline = new AtomicBoolean(false);
+        List<String> messageIds = new ArrayList<>();
         List<String> entregues = new ArrayList<>();
 
-        try (OutboxRelay relay = new OutboxRelay("ms1", repository, (ex, rk, body) -> {
+        try (OutboxRelay relay = new OutboxRelay("ms1", repository, (msgId, ex, rk, body) -> {
             if (!brokerOnline.get()) {
                 throw new IOException("Broker indisponível");
             }
+            messageIds.add(msgId);
             entregues.add(body);
         }, 60_000)) {
             assertEquals(0, relay.despacharPendentes());
@@ -72,7 +74,8 @@ class OutboxRelayTest {
             brokerOnline.set(true);
             assertEquals(2, relay.despacharPendentes());
             assertEquals(0, repository.contarPendentes());
-            assertEquals(List.of("{\"id\":1}", "{\"id\":2}"), entregues);
+            assertEquals(List.of("ms1-outbox-1", "ms1-outbox-2"), messageIds);
+            assertEquals(List.of("{\"id\":1,\"nome\":\"Ana\"}", "{\"id\":2,\"nome\":\"Bruno\"}"), entregues);
         }
     }
 
@@ -80,12 +83,12 @@ class OutboxRelayTest {
     void deveDespacharAssincronamenteSemBloquearChamador() throws Exception {
         try (Connection conn = conexao.conectar()) {
             conn.setAutoCommit(false);
-            repository.inserir(conn, TopologiaRabbitMQ.EXCHANGE_EVENTOS, TopologiaRabbitMQ.RK_MATRICULA_CRIADA, "{\"alunoId\":1,\"salaId\":5}");
+            repository.inserir(conn, TopologiaRabbitMQ.EXCHANGE_EVENTOS, TopologiaRabbitMQ.RK_MATRICULA_CRIADA, "{\"aluno_id\":1,\"sala_id\":5}");
             conn.commit();
         }
 
         CountDownLatch latch = new CountDownLatch(1);
-        try (OutboxRelay relay = new OutboxRelay("ms8", repository, (ex, rk, body) -> latch.countDown(), 60_000)) {
+        try (OutboxRelay relay = new OutboxRelay("ms8", repository, (msgId, ex, rk, body) -> latch.countDown(), 60_000)) {
             relay.iniciar();
             relay.dispararAssincrono();
             assertTrue(latch.await(3, TimeUnit.SECONDS), "Evento deveria ter sido despachado assincronamente");

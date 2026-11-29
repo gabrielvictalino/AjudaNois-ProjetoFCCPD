@@ -11,7 +11,7 @@
     </properties>
     <modules>
         <module>entidades</module>
-        <module>mensageria-base</module>
+        <module>mensageria</module>
         <module>cliente</module>
         <module>servidor</module>
         <module>cordenador-gerenciamento-service</module>

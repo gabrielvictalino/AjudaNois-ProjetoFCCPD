@@ -4,8 +4,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Convenções compartilhadas de exchanges, filas, routing keys, retry isolado e DLQ
- * para os 8 microsserviços do AjudaNois no RabbitMQ.
+ * Convenções compartilhadas de exchanges, filas, routing keys e DLQs
+ * do projeto AjudaNois no RabbitMQ, alinhadas a {@code rabbitmq/definitions.json}.
  */
 public final class TopologiaRabbitMQ {
 
@@ -13,7 +13,7 @@ public final class TopologiaRabbitMQ {
     }
 
     /** Exchange principal de eventos de domínio (topic, durável). */
-    public static final String EXCHANGE_EVENTOS = "ajudanois.events";
+    public static final String EXCHANGE_EVENTOS = "ajudanois.eventos";
 
     /** Dead Letter Exchange compartilhada (direct, durável). */
     public static final String EXCHANGE_DLX = "ajudanois.dlx";
@@ -22,7 +22,17 @@ public final class TopologiaRabbitMQ {
     public static final int MAX_RETRIES_PADRAO = 3;
     public static final int PREFETCH_PADRAO = 10;
 
-    // Bindings padrão em ajudanois.events
+    // Filas oficiais declaradas em rabbitmq/definitions.json
+    public static final String QUEUE_MONITOR_EVENTOS = "monitor.eventos";
+    public static final String QUEUE_MONITOR_DLQ = "monitor.eventos.erros";
+    public static final String QUEUE_ALUNO_RESPOSTAS_EVENTOS = "aluno.respostas.eventos";
+    public static final String QUEUE_ALUNO_RESPOSTAS_DLQ = "aluno.respostas.eventos.erros";
+    public static final String QUEUE_INSCRICAO_EVENTOS = "inscricao.eventos";
+    public static final String QUEUE_INSCRICAO_DLQ = "inscricao.eventos.erros";
+    public static final String QUEUE_PROCESSO_SELETIVO_EVENTOS = "processo_seletivo.eventos";
+    public static final String QUEUE_PROCESSO_SELETIVO_DLQ = "processo_seletivo.eventos.erros";
+
+    // Bindings padrão em ajudanois.eventos
     public static final String BINDING_COORDENADOR = "coordenador.*";
     public static final String BINDING_PROFESSOR = "professor.*";
     public static final String BINDING_ALUNO = "aluno.*";
@@ -33,26 +43,32 @@ public final class TopologiaRabbitMQ {
     public static final String BINDING_MONITOR = "monitor.*";
     public static final String BINDING_ATIVIDADE = "atividade.*";
     public static final String BINDING_RESPOSTA = "resposta.*";
-    public static final String BINDING_RESULTADO = "resultado.*";
+    public static final String BINDING_CORRECAO = "correcao.*";
 
     // Routing keys oficiais
     public static final String RK_COORDENADOR_CRIADO = "coordenador.criado";
     public static final String RK_COORDENADOR_ATUALIZADO = "coordenador.atualizado";
     public static final String RK_PROFESSOR_CRIADO = "professor.criado";
     public static final String RK_PROFESSOR_ATUALIZADO = "professor.atualizado";
+    public static final String RK_PROFESSOR_REMOVIDO = "professor.removido";
     public static final String RK_ALUNO_CRIADO = "aluno.criado";
     public static final String RK_ALUNO_ATUALIZADO = "aluno.atualizado";
+    public static final String RK_ALUNO_REMOVIDO = "aluno.removido";
     public static final String RK_SALA_CRIADA = "sala.criada";
     public static final String RK_SALA_ATUALIZADA = "sala.atualizada";
+    public static final String RK_SALA_REMOVIDA = "sala.removida";
     public static final String RK_MATRICULA_CRIADA = "matricula.criada";
+    public static final String RK_MATRICULA_REMOVIDA = "matricula.removida";
     public static final String RK_PROCESSO_PUBLICADO = "processo_seletivo.publicado";
     public static final String RK_PROCESSO_ENCERRADO = "processo_seletivo.encerrado";
     public static final String RK_INSCRICAO_CRIADA = "inscricao.criada";
     public static final String RK_INSCRICAO_CANCELADA = "inscricao.cancelada";
-    public static final String RK_MONITOR_ACEITO = "monitor.aceito";
+    public static final String RK_MONITOR_DESIGNADO = "monitor.designado";
+    public static final String RK_MONITOR_REMOVIDO = "monitor.removido";
     public static final String RK_ATIVIDADE_CRIADA = "atividade.criada";
+    public static final String RK_ATIVIDADE_FINALIZADA = "atividade.finalizada";
     public static final String RK_RESPOSTA_ENVIADA = "resposta.enviada";
-    public static final String RK_RESULTADO_CALCULADO = "resultado.calculado";
+    public static final String RK_CORRECAO_REALIZADA = "correcao.realizada";
 
     public static String normalizarServiceId(String serviceId) {
         if (serviceId == null || serviceId.isBlank()) {
@@ -62,11 +78,11 @@ public final class TopologiaRabbitMQ {
     }
 
     public static String dlqQueue(String serviceId) {
-        return normalizarServiceId(serviceId) + ".dlq";
+        return normalizarServiceId(serviceId) + ".eventos.erros";
     }
 
     public static String dlqRoutingKey(String serviceId) {
-        return normalizarServiceId(serviceId) + ".dlq";
+        return normalizarServiceId(serviceId) + ".eventos.erros";
     }
 
     /** Exchange de retry isolado por microsserviço para evitar vazamento de mensagens entre serviços. */
@@ -104,19 +120,24 @@ public final class TopologiaRabbitMQ {
     /**
      * Associação entre uma fila durável e sua binding key em {@link #EXCHANGE_EVENTOS}.
      *
-     * @param fila         nome da fila durável (ex.: {@code ms8.alunos.sync})
+     * @param fila         nome da fila durável (ex.: {@code inscricao.eventos})
      * @param bindingKey   padrão topic (ex.: {@code aluno.*})
-     * @param dlqServiceId opcional: identificador do serviço dono da DLQ da fila (ex.: {@code ms6})
-     *                     para que produtor e consumidor declarem exatamente os mesmos argumentos.
+     * @param dlqServiceId opcional; se informado, a fila é declarada com DLQ do serviço indicado
      */
     public record FilaBinding(String fila, String bindingKey, String dlqServiceId) {
 
         public FilaBinding {
-            Objects.requireNonNull(fila, "fila é obrigatória");
-            Objects.requireNonNull(bindingKey, "bindingKey é obrigatória");
-            if (fila.isBlank() || bindingKey.isBlank()) {
-                throw new IllegalArgumentException("fila e bindingKey não podem ser vazios.");
+            if (fila == null || fila.isBlank()) {
+                throw new IllegalArgumentException("fila não pode ser vazia.");
             }
+            if (bindingKey == null || bindingKey.isBlank()) {
+                throw new IllegalArgumentException("bindingKey não pode ser vazia.");
+            }
+            fila = fila.trim();
+            bindingKey = bindingKey.trim();
+            dlqServiceId = (dlqServiceId == null || dlqServiceId.isBlank())
+                    ? null
+                    : normalizarServiceId(dlqServiceId);
         }
 
         public FilaBinding(String fila, String bindingKey) {
@@ -124,7 +145,7 @@ public final class TopologiaRabbitMQ {
         }
 
         public static FilaBinding comDlq(String fila, String bindingKey, String dlqServiceId) {
-            return new FilaBinding(fila, bindingKey, normalizarServiceId(dlqServiceId));
+            return new FilaBinding(fila, bindingKey, Objects.requireNonNull(dlqServiceId, "dlqServiceId é obrigatório"));
         }
     }
 }

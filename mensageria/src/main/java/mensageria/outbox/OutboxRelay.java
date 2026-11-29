@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class OutboxRelay implements AutoCloseable {
 
-    private static final int LOTE_PADRAO = 50;
+    private static final int LOTE_PADRAO = 100;
     private static final long SHUTDOWN_GRACE_SECONDS = 2L;
 
     private final String serviceId;
@@ -102,7 +102,8 @@ public class OutboxRelay implements AutoCloseable {
                 List<EventoOutbox> pendentes = repository.buscarPendentes(LOTE_PADRAO);
                 for (EventoOutbox evento : pendentes) {
                     try {
-                        publisher.publicar(evento.exchangeName(), evento.routingKey(), evento.payload());
+                        String messageId = serviceId + "-outbox-" + evento.id();
+                        publisher.publicar(messageId, evento.exchangeName(), evento.routingKey(), evento.payload());
                         repository.marcarPublicado(evento.id());
                         publicados++;
                         System.out.printf(
