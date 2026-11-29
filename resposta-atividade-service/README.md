@@ -21,6 +21,27 @@ docker compose exec rabbitmq rabbitmqctl import_definitions /etc/rabbitmq/defini
 
 A API atende em `http://localhost:8086`. Os IDs de alunos nos caminhos representam a identidade de desenvolvimento. Não há autenticação nesta implementação; a integração com o serviço de login fica para outro trabalho.
 
+## Testes unitários
+
+Na raiz do repositório, com Java 21 e Maven:
+
+```bash
+mvn -pl resposta-atividade-service -am test
+```
+
+A suíte usa JUnit 5 e Mockito, sem precisar iniciar MySQL, RabbitMQ ou um servidor HTTP real. JDBC, canais RabbitMQ, agendadores e requisições HTTP são simulados. Os construtores públicos de produção continuam usando as dependências reais.
+
+| Classe de teste | Responsabilidade |
+| --- | --- |
+| `AtividadeRepositoryTest` | Commit conjunto de resposta, itens e outbox; rollback se o evento não puder ser salvo; nenhuma nova publicação quando o banco recusar uma entrega duplicada. |
+| `EventoRepositoryTest` | Aplicação transacional de evento externo nas cópias locais e rollback de atualização parcial para permitir reentrega. |
+| `MensageriaTest` | ACK após persistência, rejeição de eventos inválidos, reentrega, reconexão, confirmações e mensagens sem rota. |
+| `ApiTest` | Entrega aceita como pendente (`202`) e indisponibilidade de persistência (`503`). |
+
+O foco da suíte é a arquitetura distribuída: persistência local, publicação assíncrona e recuperação de falhas. Validações detalhadas de formulários, limites de texto, CRUD e variações de rotas não fazem parte destes testes.
+
+Esses testes verificam o comportamento do código isoladamente. As restrições reais do MySQL e o roteamento em um broker continuam dependendo da verificação integrada descrita ao final deste documento.
+
 ## API
 
 | Método | Caminho | Comportamento |
@@ -127,6 +148,6 @@ java -cp 'resposta-atividade-service/target/resposta-atividade-service-1.0.jar:r
 
 ## Verificação realizada
 
-O módulo e suas dependências foram compilados e a imagem foi construída. Em containers temporários de MySQL e RabbitMQ, foram conferidos por chamadas HTTP: recebimento das cópias, entrega `202`, segunda entrega `409`, payload inválido `400`, consulta de resultado, reentrega de correção sem duplicar linhas, encaminhamento de evento inválido à fila de erros e publicação de uma entrega pendente após reiniciar o broker. Os eventos dos outros serviços foram publicados como exemplos; o MS5 não foi executado nessa verificação. Não foram adicionados testes automatizados.
+O módulo e suas dependências foram compilados e a imagem foi construída. Em containers temporários de MySQL e RabbitMQ, foram conferidos por chamadas HTTP: recebimento das cópias, entrega `202`, segunda entrega `409`, payload inválido `400`, consulta de resultado, reentrega de correção sem duplicar linhas, encaminhamento de evento inválido à fila de erros e publicação de uma entrega pendente após reiniciar o broker. Os eventos dos outros serviços foram publicados como exemplos; o MS5 não foi executado nessa verificação.
 
 A compilação do repositório inteiro ainda falha no cliente legado, em `cliente/src/main/java/cliente/Cliente.java:49`, que chama um construtor de `entidades.Atividade` com assinatura incompatível. O comando com `-pl resposta-atividade-service -am` e o Dockerfile do MS6 compilam somente os módulos necessários e não dependem desse cliente.

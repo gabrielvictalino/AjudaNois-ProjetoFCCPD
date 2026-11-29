@@ -17,12 +17,17 @@ import java.util.concurrent.Executors;
 
 public class Api implements AutoCloseable {
     private final ObjectMapper json = new ObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-    private final AtividadeRepository atividades = new AtividadeRepository();
+    private final AtividadeRepository atividades;
     private final ExecutorService requisicoes = Executors.newFixedThreadPool(4);
     private final HttpServer servidor;
 
     public Api(int porta) throws IOException {
-        servidor = HttpServer.create(new InetSocketAddress(porta), 0);
+        this(HttpServer.create(new InetSocketAddress(porta), 0), new AtividadeRepository());
+    }
+
+    Api(HttpServer servidor, AtividadeRepository atividades) {
+        this.servidor = servidor;
+        this.atividades = atividades;
         servidor.createContext("/", this::atender);
         servidor.setExecutor(requisicoes);
     }

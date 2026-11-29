@@ -16,13 +16,26 @@ import java.util.concurrent.TimeUnit;
 
 public class Mensageria implements AutoCloseable {
     public static final String FILA = "aluno.respostas.eventos";
-    private final ScheduledExecutorService recepcao = Executors.newSingleThreadScheduledExecutor();
-    private final ScheduledExecutorService publicacao = Executors.newSingleThreadScheduledExecutor();
-    private final EventoRepository eventos = new EventoRepository();
-    private final OutboxRepository outbox = new OutboxRepository();
+    private final ScheduledExecutorService recepcao;
+    private final ScheduledExecutorService publicacao;
+    private final EventoRepository eventos;
+    private final OutboxRepository outbox;
     private final ObjectMapper json = new ObjectMapper();
     private Connection conexaoConsumo;
     private Channel canalConsumo;
+
+    public Mensageria() {
+        this(new EventoRepository(), new OutboxRepository(),
+            Executors.newSingleThreadScheduledExecutor(), Executors.newSingleThreadScheduledExecutor());
+    }
+
+    Mensageria(EventoRepository eventos, OutboxRepository outbox,
+               ScheduledExecutorService recepcao, ScheduledExecutorService publicacao) {
+        this.eventos = eventos;
+        this.outbox = outbox;
+        this.recepcao = recepcao;
+        this.publicacao = publicacao;
+    }
 
     public void iniciar() {
         recepcao.scheduleWithFixedDelay(this::receber, 0, 2, TimeUnit.SECONDS);
