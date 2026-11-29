@@ -20,13 +20,43 @@ Content-Type: application/json
 POST {{api}}/login
 Content-Type: application/json
 
-{"login":"ana","senha":"senha-exemplo"}
+{"tipo":"ALUNO","login":"ana","senha":"senha-exemplo"}
 
 ### Credenciais inválidas: 401. Não há token nem evento de login realizado.
 POST {{api}}/login
 Content-Type: application/json
 
-{"login":"ana","senha":"outra-senha"}
+{"tipo":"ALUNO","login":"ana","senha":"outra-senha"}
+
+### MS1 publica login e senha novos no mesmo commit da atualização.
+POST {{rabbit}}/api/exchanges/%2F/ajudanois.eventos/publish
+Authorization: Basic admin admin
+Content-Type: application/json
+
+{
+  "properties": {"message_id":"atualizacao-aluno-11","delivery_mode":2,"content_type":"application/json"},
+  "routing_key": "aluno.atualizado",
+  "payload": "{\"id\":11,\"nome\":\"Ana\",\"login\":\"ana-novo\",\"senha\":\"senha-nova\"}",
+  "payload_encoding": "string"
+}
+
+### Após consumo, credenciais antigas retornam 401 e as novas retornam 200.
+POST {{api}}/login
+Content-Type: application/json
+
+{"tipo":"ALUNO","login":"ana-novo","senha":"senha-nova"}
+
+### Mesmo login em outro tipo é permitido, mas não autentica sem uma conta desse tipo.
+POST {{api}}/login
+Content-Type: application/json
+
+{"tipo":"PROFESSOR","login":"ana-novo","senha":"senha-nova"}
+
+### Tipo é obrigatório. Esta chamada retorna 400.
+POST {{api}}/login
+Content-Type: application/json
+
+{"login":"ana-novo","senha":"senha-nova"}
 
 ### Remoção publicada pelo MS1. Após consumo, o login acima retorna 401.
 POST {{rabbit}}/api/exchanges/%2F/ajudanois.eventos/publish
@@ -40,12 +70,14 @@ Content-Type: application/json
   "payload_encoding": "string"
 }
 
-### professor.criado/removido segue os mesmos corpos; tipo inferido: PROFESSOR.
+### professor.criado/atualizado/removido segue os mesmos corpos; tipo inferido: PROFESSOR.
 ### Coordenador: configurar COORDENADOR_LOGIN, COORDENADOR_SENHA e COORDENADOR_ID antes de iniciar.
 ### Carga inicial idempotente: não altera credenciais existentes. Os IDs são referências do MS1.
-### Entrada: login.eventos. Inválidos: login.eventos.erros. Não são consumidos eventos de atualização.
+### Entrada: login.eventos. Inválidos: login.eventos.erros. Criações, atualizações e remoções têm bindings próprios.
+### Atualizações sem conta cadastrada são descartadas com ACK, sem gravar nem reaplicar após uma criação futura.
 ### Reentregas idênticas preservam o hash; criações conflitantes vão à fila de erros.
-### O schema não guarda versões de eventos: criação antiga após remoção exige ordenação do produtor.
+### O schema não guarda versões de eventos: eventos antigos intercalados exigem ordenação do produtor.
+### Unicidade do login por tipo, conforme MS1. POST /login exige ALUNO, PROFESSOR ou COORDENADOR.
 ### Contas anteriores à criação da fila precisam de republicação pelo MS1.
 ### Sem publicação de saída, a tabela eventos_outbox do MS7 permanece sem uso.
 ### Testes: mvn -pl login-service -am test

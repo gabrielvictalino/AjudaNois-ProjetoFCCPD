@@ -76,6 +76,14 @@
       "vhost": "/",
       "destination": "login.eventos",
       "destination_type": "queue",
+      "routing_key": "aluno.atualizado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "login.eventos",
+      "destination_type": "queue",
       "routing_key": "aluno.removido",
       "arguments": {}
     },
@@ -85,6 +93,14 @@
       "destination": "login.eventos",
       "destination_type": "queue",
       "routing_key": "professor.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "login.eventos",
+      "destination_type": "queue",
+      "routing_key": "professor.atualizado",
       "arguments": {}
     },
     {

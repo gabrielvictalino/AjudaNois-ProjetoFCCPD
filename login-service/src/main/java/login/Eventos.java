@@ -32,6 +32,8 @@ public class Eventos {
         switch (evento) {
             case "aluno.criado" -> usuarios.criar("ALUNO", id, texto(dados, "login"), texto(dados, "senha"));
             case "professor.criado" -> usuarios.criar("PROFESSOR", id, texto(dados, "login"), texto(dados, "senha"));
+            case "aluno.atualizado" -> usuarios.atualizar("ALUNO", id, texto(dados, "login"), texto(dados, "senha"));
+            case "professor.atualizado" -> usuarios.atualizar("PROFESSOR", id, texto(dados, "login"), texto(dados, "senha"));
             case "aluno.removido" -> usuarios.remover("ALUNO", id);
             case "professor.removido" -> usuarios.remover("PROFESSOR", id);
             default -> throw new IllegalArgumentException("Evento não suportado.");

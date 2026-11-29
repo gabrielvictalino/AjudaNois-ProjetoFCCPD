@@ -41,7 +41,7 @@ class ApiTest {
 
     @Test
     void retornaApenasTipoEReferenciaDoUsuarioAutenticado() throws Exception {
-        when(usuarios.autenticar("ana", "senha-exemplo")).thenReturn(new UsuarioRepository.Usuario("ALUNO", 11));
+        when(usuarios.autenticar("ALUNO", "ana", "senha-exemplo")).thenReturn(new UsuarioRepository.Usuario("ALUNO", 11));
 
         Resposta resposta = chamar();
 
@@ -56,18 +56,45 @@ class ApiTest {
 
     @Test
     void bancoIndisponivelRetornaFalhaTemporaria() throws Exception {
-        when(usuarios.autenticar(anyString(), anyString())).thenThrow(new SQLException("Banco indisponível"));
+        when(usuarios.autenticar(anyString(), anyString(), anyString())).thenThrow(new SQLException("Banco indisponível"));
 
         assertEquals(503, chamar().status());
     }
 
+    @Test
+    void exigeTipoAntesDeConsultarCredenciais() throws Exception {
+        assertEquals(400, chamar("{\"login\":\"ana\",\"senha\":\"senha-exemplo\"}").status());
+        verifyNoInteractions(usuarios);
+    }
+
+    @Test
+    void rejeitaTipoDesconhecidoAntesDeConsultarCredenciais() throws Exception {
+        assertEquals(400, chamar("{\"tipo\":\"ADMIN\",\"login\":\"ana\",\"senha\":\"senha-exemplo\"}").status());
+        verifyNoInteractions(usuarios);
+    }
+
+    @Test
+    void distingueContasComMesmoLoginPeloTipoInformado() throws Exception {
+        when(usuarios.autenticar("ALUNO", "ana", "senha-exemplo")).thenReturn(new UsuarioRepository.Usuario("ALUNO", 11));
+        when(usuarios.autenticar("PROFESSOR", "ana", "senha-exemplo")).thenReturn(new UsuarioRepository.Usuario("PROFESSOR", 22));
+
+        assertEquals(11, chamar().corpo().get("referencia_id").intValue());
+        Resposta professor = chamar("{\"tipo\":\"PROFESSOR\",\"login\":\"ana\",\"senha\":\"senha-exemplo\"}");
+        assertEquals(200, professor.status());
+        assertEquals("PROFESSOR", professor.corpo().get("tipo").asText());
+        assertEquals(22, professor.corpo().get("referencia_id").intValue());
+    }
+
     private Resposta chamar() throws Exception {
+        return chamar("{\"tipo\":\"ALUNO\",\"login\":\"ana\",\"senha\":\"senha-exemplo\"}");
+    }
+
+    private Resposta chamar(String corpo) throws Exception {
         HttpExchange chamada = mock(HttpExchange.class);
         ByteArrayOutputStream saida = new ByteArrayOutputStream();
         when(chamada.getRequestMethod()).thenReturn("POST");
         when(chamada.getRequestURI()).thenReturn(URI.create("/login"));
-        when(chamada.getRequestBody()).thenReturn(new ByteArrayInputStream(
-            "{\"login\":\"ana\",\"senha\":\"senha-exemplo\"}".getBytes(StandardCharsets.UTF_8)));
+        when(chamada.getRequestBody()).thenReturn(new ByteArrayInputStream(corpo.getBytes(StandardCharsets.UTF_8)));
         when(chamada.getResponseBody()).thenReturn(saida);
         when(chamada.getResponseHeaders()).thenReturn(new Headers());
 

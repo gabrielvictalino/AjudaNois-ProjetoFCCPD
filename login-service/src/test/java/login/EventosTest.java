@@ -20,6 +20,18 @@ class EventosTest {
     }
 
     @Test
+    void identificaTipoPelaRoutingKeyNaAtualizacao() throws Exception {
+        String corpo = "{\"id\":11,\"login\":\"ana-novo\",\"senha\":\"senha-nova\"}";
+
+        eventos.processar("evento-1", "aluno.atualizado", corpo);
+        eventos.processar("evento-2", "professor.atualizado", corpo);
+
+        verify(usuarios).atualizar("ALUNO", 11, "ana-novo", "senha-nova");
+        verify(usuarios).atualizar("PROFESSOR", 11, "ana-novo", "senha-nova");
+        verify(usuarios, never()).criar(anyString(), anyInt(), anyString(), anyString());
+    }
+
+    @Test
     void processaRemocoesSemExigirCredenciais() throws Exception {
         eventos.processar("evento-1", "aluno.removido", "{\"id\":11}");
         eventos.processar("evento-2", "professor.removido", "{\"id\":11}");

@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import login.database.UsuarioRepository;
@@ -57,14 +58,18 @@ public class Api implements AutoCloseable {
                 throw new IllegalArgumentException();
             }
             JsonNode dados = json.readTree(corpo);
-            var usuario = usuarios.autenticar(texto(dados, "login"), texto(dados, "senha"));
+            String tipo = texto(dados, "tipo");
+            if (!Set.of("ALUNO", "PROFESSOR", "COORDENADOR").contains(tipo)) {
+                throw new IllegalArgumentException();
+            }
+            var usuario = usuarios.autenticar(tipo, texto(dados, "login"), texto(dados, "senha"));
             if (usuario == null) {
                 responder(chamada, 401, Map.of("erro", "Login ou senha inválidos."));
                 return;
             }
             responder(chamada, 200, usuario);
         } catch (IllegalArgumentException | JsonProcessingException erro) {
-            responder(chamada, 400, Map.of("erro", "Informe login e senha válidos, com até 100 caracteres cada."));
+            responder(chamada, 400, Map.of("erro", "Informe tipo (ALUNO, PROFESSOR ou COORDENADOR), login e senha válidos, com até 100 caracteres cada."));
         } catch (SQLException erro) {
             responder(chamada, 503, Map.of("erro", "Banco indisponível. Tente novamente."));
         } catch (Exception erro) {

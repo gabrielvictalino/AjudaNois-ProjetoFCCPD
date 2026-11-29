@@ -208,7 +208,9 @@ public class ProfessorRepository {
                     "professor.atualizado",
                     Map.of(
                         "id", professor.getId(),
-                        "nome", professor.getNome()
+                        "nome", professor.getNome(),
+                        "login", professor.getLogin(),
+                        "senha", professor.getSenha()
                     )
                 );
 
