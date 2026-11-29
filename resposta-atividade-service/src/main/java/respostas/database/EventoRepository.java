@@ -23,10 +23,11 @@ public class EventoRepository {
         }
         Conexao.transacao(conexao -> {
             switch (evento) {
-                case "aluno.criado", "aluno.atualizado" -> copiar(conexao, "alunos", dados);
-                case "sala.criada", "sala.atualizada" -> copiar(conexao, "salas", dados);
-                case "aluno.removido" -> removerVinculos(conexao, "aluno_id", id(dados, "id"));
-                case "sala.removida" -> removerVinculos(conexao, "sala_id", id(dados, "id"));
+                case "aluno.criado" -> copiar(conexao, "alunos", dados, true);
+                case "aluno.atualizado" -> copiar(conexao, "alunos", dados, false);
+                case "sala.criada", "sala.atualizada" -> copiar(conexao, "salas", dados, false);
+                case "aluno.removido" -> desativar(conexao, "alunos", "aluno_id", id(dados, "id"));
+                case "sala.removida" -> desativar(conexao, "salas", "sala_id", id(dados, "id"));
                 case "matricula.criada", "matricula.confirmada", "matricula.atualizada" ->
                     matricula(conexao, dados, true);
                 case "matricula.removida", "matricula.cancelada" -> matricula(conexao, dados, false);
@@ -38,9 +39,10 @@ public class EventoRepository {
         });
     }
 
-    private void copiar(Connection conexao, String tabela, JsonNode dados) throws Exception {
-        String sql = "INSERT INTO " + tabela + " (id, nome) VALUES (?, ?) "
-            + "ON DUPLICATE KEY UPDATE nome = ?";
+    private void copiar(Connection conexao, String tabela, JsonNode dados, boolean reativar) throws Exception {
+        String sql = "INSERT INTO " + tabela + " (id, nome, ativo) VALUES (?, ?, TRUE) "
+            + "ON DUPLICATE KEY UPDATE "
+            + (reativar ? "nome = ?, ativo = TRUE" : "nome = IF(ativo, ?, nome)");
         String nome = texto(dados, "nome", 150);
         try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
             stmt.setInt(1, id(dados, "id"));
@@ -50,7 +52,14 @@ public class EventoRepository {
         }
     }
 
-    private void removerVinculos(Connection conexao, String coluna, int id) throws Exception {
+    private void desativar(Connection conexao, String tabela, String coluna, int id) throws Exception {
+        // Registra a remoção mesmo quando a criação ainda não chegou e preserva o histórico.
+        try (PreparedStatement stmt = conexao.prepareStatement("INSERT INTO " + tabela
+                + " (id, nome, ativo) VALUES (?, ?, FALSE) ON DUPLICATE KEY UPDATE ativo = FALSE")) {
+            stmt.setInt(1, id);
+            stmt.setString(2, "#" + id);
+            stmt.executeUpdate();
+        }
         try (PreparedStatement stmt = conexao.prepareStatement("DELETE FROM matriculas WHERE " + coluna + " = ?")) {
             stmt.setInt(1, id);
             stmt.executeUpdate();
@@ -58,13 +67,28 @@ public class EventoRepository {
     }
 
     private void matricula(Connection conexao, JsonNode dados, boolean ativa) throws Exception {
+        int aluno = id(dados, "aluno_id");
+        int sala = id(dados, "sala_id");
+        if (ativa && (inativa(conexao, "alunos", aluno) || inativa(conexao, "salas", sala))) {
+            // O evento é confirmado sem recriar vínculo e não será reaplicado depois.
+            return;
+        }
         String sql = ativa
             ? "INSERT INTO matriculas (aluno_id, sala_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE aluno_id = aluno_id"
             : "DELETE FROM matriculas WHERE aluno_id = ? AND sala_id = ?";
         try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
-            stmt.setInt(1, id(dados, "aluno_id"));
-            stmt.setInt(2, id(dados, "sala_id"));
+            stmt.setInt(1, aluno);
+            stmt.setInt(2, sala);
             stmt.executeUpdate();
+        }
+    }
+
+    private boolean inativa(Connection conexao, String tabela, int id) throws Exception {
+        try (PreparedStatement stmt = conexao.prepareStatement("SELECT ativo FROM " + tabela + " WHERE id = ? FOR UPDATE")) {
+            stmt.setInt(1, id);
+            try (ResultSet resultado = stmt.executeQuery()) {
+                return resultado.next() && !resultado.getBoolean("ativo");
+            }
         }
     }
 

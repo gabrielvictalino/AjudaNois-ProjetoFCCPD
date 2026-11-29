@@ -26,7 +26,7 @@ public class AtividadeRepository {
                  SELECT s.id, s.nome FROM salas s
                  JOIN matriculas m ON m.sala_id = s.id
                  JOIN alunos al ON al.id = m.aluno_id
-                 WHERE m.aluno_id = ? ORDER BY s.nome, s.id
+                 WHERE m.aluno_id = ? AND al.ativo AND s.ativo ORDER BY s.nome, s.id
                  """)) {
             stmt.setInt(1, aluno);
             try (ResultSet resultado = stmt.executeQuery()) {
@@ -49,7 +49,7 @@ public class AtividadeRepository {
                  JOIN alunos al ON al.id = m.aluno_id
                  LEFT JOIN respostas r ON r.atividade_id = a.id AND r.aluno_id = m.aluno_id
                  LEFT JOIN resultados co ON co.resposta_id = r.id
-                 WHERE a.sala_id = ? ORDER BY a.id
+                 WHERE a.sala_id = ? AND al.ativo AND s.ativo ORDER BY a.id
                  """)) {
             stmt.setInt(1, aluno);
             stmt.setInt(2, sala);
@@ -94,7 +94,7 @@ public class AtividadeRepository {
                     JOIN salas s ON s.id = a.sala_id
                     JOIN matriculas m ON m.sala_id = a.sala_id
                     JOIN alunos al ON al.id = m.aluno_id
-                    WHERE a.id = ? AND a.sala_id = ? AND m.aluno_id = ? FOR UPDATE
+                    WHERE a.id = ? AND a.sala_id = ? AND m.aluno_id = ? AND al.ativo AND s.ativo FOR UPDATE
                     """)) {
                     stmt.setInt(1, atividade);
                     stmt.setInt(2, sala);
@@ -178,7 +178,7 @@ public class AtividadeRepository {
                  JOIN alunos al ON al.id = m.aluno_id
                  LEFT JOIN respostas r ON r.atividade_id = a.id AND r.aluno_id = m.aluno_id
                  LEFT JOIN resultados co ON co.resposta_id = r.id
-                 WHERE a.id = ?
+                 WHERE a.id = ? AND al.ativo AND s.ativo
                  """)) {
             stmt.setInt(1, aluno);
             stmt.setInt(2, atividade);

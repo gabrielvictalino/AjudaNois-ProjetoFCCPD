@@ -119,7 +119,8 @@ O serviço usa exclusivamente `database/ms6-respostas/01-schema.sql`. Não aplic
 - O consumidor confirma ACK apenas depois de confirmar a transação local. Falhas temporárias devolvem a mensagem à fila; o próximo ciclo ocorre após dois segundos.
 - A outbox só recebe `PUBLICADO` após confirmação do broker e verificação de roteamento. Se houver falha depois da publicação e antes dessa atualização, o evento pode ser reenviado com o mesmo identificador.
 - O schema não tem tabela de eventos recebidos. A idempotência é feita pelas chaves naturais e operações de atualização, inserção ou exclusão repetíveis. Reentregar o mesmo evento não cria novas linhas. Isso não equivale a controlar versões: eventos antigos intercalados com atualizações novas não são detectados.
-- Remover aluno ou sala exclui os vínculos locais de matrícula, preservando registros usados pelo histórico e pelas chaves estrangeiras das respostas. O schema não tem coluna de desativação.
+- Remover aluno ou sala marca a cópia local como inativa e exclui suas matrículas na mesma transação, preservando o histórico. Consultas e entregas exigem aluno e sala ativos. Matrículas e atualizações recebidas enquanto a entidade está inativa são descartadas com ACK, sem reaplicação futura.
+- `aluno.criado` pode reativar o mesmo ID, seguindo o recadastro permitido pelo MS1, mas não recupera matrículas removidas ou descartadas. A remoção de sala é definitiva enquanto o serviço de salas não estiver implementado: nem `sala.criada` reativa um ID removido. Apenas o schema inicial foi alterado; o volume local deve ser recriado, sem migrations.
 - O schema não tem estado de encerramento de atividade. O MS6 não assina `atividade.finalizada`; o MS5 decide sobre respostas recebidas após o encerramento.
 - As cópias são eventualmente consistentes. Não há leitura direta dos bancos de outros serviços. Crie as filas antes de publicar os dados iniciais; dados anteriores precisam ser republicados pelos produtores.
 

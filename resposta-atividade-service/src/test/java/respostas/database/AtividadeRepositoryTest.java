@@ -91,4 +91,17 @@ class AtividadeRepositoryTest {
         verify(banco.conexao).rollback();
         verify(banco.conexao, never()).commit();
     }
+
+    @Test
+    void recusaEntregaSemAcessoAntesDeGravarRespostaOuOutbox() throws Exception {
+        var acesso = banco.consultar("FROM atividades a");
+        when(acesso.next()).thenReturn(false);
+
+        assertThrows(IllegalArgumentException.class,
+            () -> atividades.enviar(11, 4, 1, Map.of("7", "Resposta")));
+
+        verifyNoInteractions(entrega, itens, outbox);
+        verify(banco.conexao).rollback();
+        verify(banco.conexao, never()).commit();
+    }
 }
