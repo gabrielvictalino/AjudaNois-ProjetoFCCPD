@@ -47,6 +47,26 @@ services:
       db-atividades:
         condition: service_healthy
 
+  aluno:
+    build:
+      context: .
+      dockerfile: resposta-atividade-service/Dockerfile
+    container_name: ajudanois-aluno
+    ports:
+      - "8086:8086"
+    environment:
+      DB_URL: "jdbc:mysql://db-respostas:3306/respostas_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_USER: respostas
+      DB_PASSWORD: ${DB_SENHA:-senha}
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db-respostas:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 40s
+
   # Bancos de dados: um MySQL por microsserviço.
 
   db-coordenador: # MS1 — gerenciamento

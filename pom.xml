@@ -13,10 +13,10 @@
 
     <modules>
         <module>entidades</module>
-        <module>mensageria</module>
+        <module>mensageria-simplificada</module>
         <module>cliente</module>
-        <module>servidor</module>
         <module>cordenador-gerenciamento-service</module>
+        <module>resposta-atividade-service</module>
     </modules>
 
     <properties>

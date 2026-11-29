@@ -1,0 +1,280 @@
+{
+  "vhosts": [{"name": "/"}],
+  "users": [{"name": "admin", "password_hash": "RkNDUOUEPyiK85wTJkGzp0jqMBvW35Ob7Avux7ZVp7TnKExA", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": ["administrator"]}],
+  "permissions": [{"user": "admin", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*"}],
+  "exchanges": [
+    {
+      "name": "ajudanois.eventos",
+      "type": "topic",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "ajudanois.respostas.dlx",
+      "type": "direct",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "ajudanois.monitor.dlx",
+      "type": "direct",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "aluno.respostas.eventos",
+      "arguments": {
+        "x-dead-letter-exchange": "ajudanois.respostas.dlx",
+        "x-dead-letter-routing-key": "respostas.erro"
+      },
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false
+    },
+    {
+      "name": "aluno.respostas.eventos.erros",
+      "arguments": {},
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false
+    },
+    {
+      "name": "monitor.eventos",
+      "arguments": {
+        "x-dead-letter-exchange": "ajudanois.monitor.dlx",
+        "x-dead-letter-routing-key": "monitor.erro"
+      },
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false
+    },
+    {
+      "name": "monitor.eventos.erros",
+      "arguments": {},
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false
+    }
+  ],
+  "bindings": [
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.atualizado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.removido",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.criada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.atualizada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.removida",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "matricula.criada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "matricula.confirmada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "matricula.atualizada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "matricula.removida",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "matricula.cancelada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "atividade.criada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos",
+      "destination_type": "queue",
+      "routing_key": "correcao.realizada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.atualizado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.removido",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.criada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.atualizada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.removida",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "monitor.designado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "monitor.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "monitor.atualizado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "monitor.removido",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "monitor.eventos",
+      "destination_type": "queue",
+      "routing_key": "resposta.enviada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.respostas.dlx",
+      "vhost": "/",
+      "destination": "aluno.respostas.eventos.erros",
+      "destination_type": "queue",
+      "routing_key": "respostas.erro",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.monitor.dlx",
+      "vhost": "/",
+      "destination": "monitor.eventos.erros",
+      "destination_type": "queue",
+      "routing_key": "monitor.erro",
+      "arguments": {}
+    }
+  ]
+}
