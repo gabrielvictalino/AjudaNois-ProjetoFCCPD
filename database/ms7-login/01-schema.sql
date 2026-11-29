@@ -4,11 +4,12 @@
 
 CREATE TABLE IF NOT EXISTS usuarios (
     id            INT AUTO_INCREMENT PRIMARY KEY,
-    login         VARCHAR(100) NOT NULL UNIQUE,
+    login         VARCHAR(100) NOT NULL,
     senha         VARCHAR(100) NOT NULL,
     tipo          VARCHAR(20)  NOT NULL,
     referencia_id INT          NOT NULL,
     CONSTRAINT ck_usuarios_tipo CHECK (tipo IN ('ALUNO', 'PROFESSOR', 'COORDENADOR')),
+    CONSTRAINT uk_usuarios_tipo_login UNIQUE (tipo, login),
     CONSTRAINT uk_usuarios_referencia UNIQUE (tipo, referencia_id)
 );
 

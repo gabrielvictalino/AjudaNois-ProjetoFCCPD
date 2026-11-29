@@ -149,7 +149,9 @@ public class AlunoRepository {
                     "aluno.criado",
                     Map.of(
                         "id", aluno.getId(),
-                        "nome", aluno.getNome()
+                        "nome", aluno.getNome(),
+                        "login", aluno.getLogin(),
+                        "senha", aluno.getSenha()
                     )
                 );
 
@@ -208,7 +210,9 @@ public class AlunoRepository {
                     "aluno.atualizado",
                     Map.of(
                         "id", aluno.getId(),
-                        "nome", aluno.getNome()
+                        "nome", aluno.getNome(),
+                        "login", aluno.getLogin(),
+                        "senha", aluno.getSenha()
                     )
                 );
 
