@@ -110,6 +110,26 @@ services:
     restart: unless-stopped
     stop_grace_period: 40s
 
+  processo-seletivo:
+    build:
+      context: .
+      dockerfile: processo-seletivo-service/Dockerfile
+    container_name: ajudanois-processo-seletivo
+    # Sem stdin_open/tty: `up` roda só a mensageria (consumo + outbox).
+    # Menu interativo do professor: docker compose run --rm processo-seletivo
+    environment:
+      DB_URL: "jdbc:mysql://db-processo-seletivo:3306/processo_seletivo_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_USER: processo_seletivo
+      DB_PASSWORD: ${DB_SENHA:-senha}
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db-processo-seletivo:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 25s
+
   # Bancos de dados: um MySQL por microsserviço.
 
   db-coordenador: # MS1 — gerenciamento
