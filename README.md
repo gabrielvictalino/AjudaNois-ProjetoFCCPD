@@ -7,7 +7,6 @@ Projeto destinado à disciplina de **Fundamentos de Computação Concorrente, Pa
 Projeto multi-módulo em **Java 21 + Maven**, utilizando **RabbitMQ**, **MySQL** e **Docker Compose**:
 
 - `entidades/` — Modelos de domínio compartilhados (`Aluno`, `Atividade`, `Coordenador`, `Correcao`, `Monitor`, `ProcessoSeletivo`, `Professor`, `Questao`, `Sala`).
-- `cliente/` — Cliente legado que publica na fila `atividades`.
 - `mensageria-simplificada/` — Biblioteca compartilhada de conexão e publicação no RabbitMQ.
 - `resposta-atividade-service/` — MS6: API HTTP de respostas, consumo de eventos e publicação por outbox. [Execução e contratos](resposta-atividade-service/README.md).
 - `cordenador-gerenciamento-service/` — Serviço de gerenciamento de acessos integrado ao MySQL e RabbitMQ.

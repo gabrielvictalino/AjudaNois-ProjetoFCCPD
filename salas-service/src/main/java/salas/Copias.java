@@ -12,6 +12,12 @@ public interface Copias {
     /** professor.removido (MS1): remoção lógica. */
     void professorRemovido(String messageId, String routingKey, int id) throws Exception;
 
+    /** aluno.criado / aluno.atualizado (MS1). */
+    void alunoSalvo(String messageId, String routingKey, int id, String nome) throws Exception;
+
+    /** aluno.removido (MS1): remoção lógica (a matrícula antiga fica no histórico). */
+    void alunoRemovido(String messageId, String routingKey, int id) throws Exception;
+
     /** processo_seletivo.publicado / processo_seletivo.encerrado (MS3). */
     void processoSeletivoAtualizado(String messageId, String routingKey, int id, int salaId, String status)
             throws Exception;

@@ -234,6 +234,30 @@
       "arguments": {}
     },
     {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "salas.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "salas.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.atualizado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "salas.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.removido",
+      "arguments": {}
+    },
+    {
       "source": "ajudanois.salas.dlx",
       "vhost": "/",
       "destination": "salas.eventos.erros",

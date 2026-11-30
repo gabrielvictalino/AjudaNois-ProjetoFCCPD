@@ -7,7 +7,7 @@ import java.sql.SQLException;
 import salas.Copias;
 import salas.Log;
 
-/** Cópias locais (professores e processos seletivos) mantidas por eventos de outros serviços. */
+/** Cópias locais (professores, alunos e processos seletivos) mantidas por eventos de outros serviços. */
 public class CopiaRepository implements Copias {
     private static final int ERRO_CHAVE_DUPLICADA = 1062;
 
@@ -38,6 +38,41 @@ public class CopiaRepository implements Copias {
             // Remoção lógica. Se o evento de criação ainda não chegou, guarda um nome provisório.
             try (PreparedStatement stmt = conexao.prepareStatement("""
                 INSERT INTO professores (id, nome, ativo) VALUES (?, ?, FALSE)
+                ON DUPLICATE KEY UPDATE ativo = FALSE
+                """)) {
+                stmt.setInt(1, id);
+                stmt.setString(2, "#" + id);
+                stmt.executeUpdate();
+            }
+        });
+    }
+
+    @Override
+    public void alunoSalvo(String messageId, String routingKey, int id, String nome) throws Exception {
+        Conexao.transacao(conexao -> {
+            if (!primeiraVez(conexao, messageId, routingKey)) {
+                return;
+            }
+            try (PreparedStatement stmt = conexao.prepareStatement("""
+                INSERT INTO alunos (id, nome, ativo) VALUES (?, ?, TRUE)
+                ON DUPLICATE KEY UPDATE nome = ?, ativo = TRUE
+                """)) {
+                stmt.setInt(1, id);
+                stmt.setString(2, nome);
+                stmt.setString(3, nome);
+                stmt.executeUpdate();
+            }
+        });
+    }
+
+    @Override
+    public void alunoRemovido(String messageId, String routingKey, int id) throws Exception {
+        Conexao.transacao(conexao -> {
+            if (!primeiraVez(conexao, messageId, routingKey)) {
+                return;
+            }
+            try (PreparedStatement stmt = conexao.prepareStatement("""
+                INSERT INTO alunos (id, nome, ativo) VALUES (?, ?, FALSE)
                 ON DUPLICATE KEY UPDATE ativo = FALSE
                 """)) {
                 stmt.setInt(1, id);

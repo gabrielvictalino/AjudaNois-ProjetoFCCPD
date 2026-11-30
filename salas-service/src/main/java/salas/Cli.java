@@ -103,9 +103,21 @@ public class Cli {
     }
 
     private void criar(int professorId) throws Exception {
-        String nome = perguntarObrigatorio("Nome da nova sala: ");
-        Sala sala = salas.criar(professorId, nome);
-        saida.println("Sala criada: ID " + sala.id() + " - \"" + sala.nome() + "\" (o evento sala.criada vai para a outbox).");
+        String nome = Validacao.nomeDaSala(perguntarObrigatorio("Nome da nova sala: "));
+        List<SalaRepository.Aluno> disponiveis = salas.listarAlunosAtivos();
+        if (disponiveis.isEmpty()) {
+            throw new RegraDeNegocioException("Nenhum aluno cadastrado ainda. O coordenador (MS1) precisa cadastrar"
+                + " os alunos e o evento aluno.criado precisa ter chegado aqui.");
+        }
+        saida.println("ALUNOS DISPONÍVEIS");
+        for (SalaRepository.Aluno aluno : disponiveis) {
+            saida.println(aluno.id() + " - " + aluno.nome());
+        }
+        List<Integer> alunos = Validacao.idsDosAlunos(
+            perguntarObrigatorio("IDs dos alunos da sala (separados por vírgula): "));
+        Sala sala = salas.criar(professorId, nome, alunos);
+        saida.println("Sala criada: ID " + sala.id() + " - \"" + sala.nome() + "\" com " + alunos.size()
+            + " aluno(s) (sala.criada e matricula.criada vão para a outbox).");
     }
 
     private void renomear(int professorId) throws Exception {
@@ -138,6 +150,9 @@ public class Cli {
         saida.println("MINHAS SALAS");
         for (Sala sala : lista) {
             saida.println(sala.id() + " - " + sala.nome() + " (versão " + sala.versao() + ")");
+            for (SalaRepository.Aluno aluno : salas.alunosDaSala(sala.id())) {
+                saida.println("    aluno " + aluno.id() + " - " + aluno.nome());
+            }
         }
     }
 
