@@ -34,9 +34,7 @@ $bancos = @(
     @{ Servico = 'db-respostas'; Container = 'ajudanois-db-respostas'; Banco = 'respostas_db'; Usuario = 'respostas'
        Tabelas = 'alunos atividades eventos_outbox itens_resposta matriculas questoes respostas resultados salas' },
     @{ Servico = 'db-login'; Container = 'ajudanois-db-login'; Banco = 'login_db'; Usuario = 'login'
-       Tabelas = 'eventos_outbox usuarios' },
-    @{ Servico = 'db-matricula'; Container = 'ajudanois-db-matricula'; Banco = 'matricula_db'; Usuario = 'matricula'
-       Tabelas = 'alunos eventos_outbox matriculas salas' }
+       Tabelas = 'eventos_outbox usuarios' }
 )
 
 # Pastas que nao estao no compose: testadas num container temporario.
@@ -99,7 +97,7 @@ if ($Limpar) {
     Write-Host "`n== Limpando: parando os bancos e apagando os volumes =="
     docker compose rm -sf ($bancos | ForEach-Object { $_.Servico }) | Out-Null
     $projeto = (Split-Path -Leaf $raiz).ToLower()
-    'coordenador_data salas_data processo_seletivo_data inscricao_ps_data atividades_data respostas_data login_data matricula_data' -split ' ' |
+    'coordenador_data salas_data processo_seletivo_data inscricao_ps_data atividades_data respostas_data login_data' -split ' ' |
         ForEach-Object { docker volume rm "${projeto}_$_" 2>$null | Out-Null }
 }
 
