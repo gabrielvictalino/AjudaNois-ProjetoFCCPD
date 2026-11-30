@@ -127,6 +127,7 @@ O `<escopo>` deve corresponder ao módulo ou área do projeto afetada:
 - `cliente` — aplicação cliente em `cliente/`
 - `servidor` — servidor de processamento concorrente em `servidor/`
 - `coordenador` — serviço de coordenação e banco de dados em `cordenador-gerenciamento-service/`
+- `inscricao` — serviço de inscrição em processo seletivo em `inscricao-processo-seletivo-service/`
 - `infra` — `docker-compose.yml`, `dockerfile`, configuração de RabbitMQ/MySQL
 - `ci` — workflows em `.github/workflows/`
 - `docs` — documentação (`README.md`, `docs/`)

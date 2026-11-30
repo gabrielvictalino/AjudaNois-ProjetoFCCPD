@@ -77,6 +77,15 @@
       "auto_delete": false,
       "internal": false,
       "arguments": {}
+    },
+    {
+      "name": "ajudanois.inscricao.dlx",
+      "type": "direct",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
     }
   ],
   "queues": [
@@ -160,6 +169,23 @@
     },
     {
       "name": "processo_seletivo.eventos.erros",
+      "arguments": {},
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false
+    },
+    {
+      "name": "inscricao.eventos",
+      "arguments": {
+        "x-dead-letter-exchange": "ajudanois.inscricao.dlx",
+        "x-dead-letter-routing-key": "inscricao.erro"
+      },
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false
+    },
+    {
+      "name": "inscricao.eventos.erros",
       "arguments": {},
       "vhost": "/",
       "durable": true,
@@ -573,6 +599,78 @@
       "destination": "processo_seletivo.eventos.erros",
       "destination_type": "queue",
       "routing_key": "processo_seletivo.erro",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "inscricao.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.criado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "inscricao.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.atualizado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "inscricao.eventos",
+      "destination_type": "queue",
+      "routing_key": "aluno.removido",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "inscricao.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.criada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "inscricao.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.atualizada",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "inscricao.eventos",
+      "destination_type": "queue",
+      "routing_key": "sala.removida",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "inscricao.eventos",
+      "destination_type": "queue",
+      "routing_key": "processo_seletivo.publicado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.eventos",
+      "vhost": "/",
+      "destination": "inscricao.eventos",
+      "destination_type": "queue",
+      "routing_key": "processo_seletivo.encerrado",
+      "arguments": {}
+    },
+    {
+      "source": "ajudanois.inscricao.dlx",
+      "vhost": "/",
+      "destination": "inscricao.eventos.erros",
+      "destination_type": "queue",
+      "routing_key": "inscricao.erro",
       "arguments": {}
     }
   ]
