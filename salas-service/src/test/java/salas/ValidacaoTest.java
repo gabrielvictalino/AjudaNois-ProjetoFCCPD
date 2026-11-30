@@ -36,4 +36,17 @@ class ValidacaoTest {
         assertThrows(RegraDeNegocioException.class, () -> Validacao.idPositivo("ID", "abc"));
         assertThrows(RegraDeNegocioException.class, () -> Validacao.idPositivo("ID", null));
     }
+
+    @Test
+    void idsDosAlunosAceitaVirgulaEEspacoEIgnoraRepetidos() {
+        assertEquals(java.util.List.of(11, 12, 13), Validacao.idsDosAlunos(" 11, 12 13,11 "));
+    }
+
+    @Test
+    void idsDosAlunosExigePeloMenosUmEIdsValidos() {
+        assertThrows(RegraDeNegocioException.class, () -> Validacao.idsDosAlunos("  "));
+        assertThrows(RegraDeNegocioException.class, () -> Validacao.idsDosAlunos(null));
+        assertThrows(RegraDeNegocioException.class, () -> Validacao.idsDosAlunos("11, abc"));
+        assertThrows(RegraDeNegocioException.class, () -> Validacao.idsDosAlunos("11, 0"));
+    }
 }
