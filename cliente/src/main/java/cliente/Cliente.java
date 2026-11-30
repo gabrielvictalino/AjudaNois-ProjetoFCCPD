@@ -1,10 +1,14 @@
 package cliente;
 
+import entidades.Aluno;
 import entidades.Atividade;
+import entidades.Questao;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+
+import java.time.LocalDateTime;
 
 public class Cliente {
 
@@ -47,12 +51,14 @@ public class Cliente {
 
         // Cria a atividade
         Atividade atividade = new Atividade(
-                aluno,
+                new Aluno(0, aluno, aluno, ""),
                 posicao,
-                Q1,
-                Q2,
-                Q3
+                LocalDateTime.now(),
+                null
         );
+        atividade.getQuestoes().add(new Questao(1, "Q1", Q1));
+        atividade.getQuestoes().add(new Questao(2, "Q2", Q2));
+        atividade.getQuestoes().add(new Questao(3, "Q3", Q3));
 
         // Converte a atividade para JSON
         ObjectMapper mapper = new ObjectMapper();

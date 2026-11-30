@@ -15,19 +15,24 @@ services:
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
 
   coordenador:
-    build: ./cordenador-gerenciamento-service
+    build:
+      context: .
+      dockerfile: cordenador-gerenciamento-service/dockerfile
     container_name: ajudanois-coordenador
-    stdin_open: true
-    tty: true
+    # Sem stdin_open/tty: `up` mantém o worker da outbox ativo em segundo plano.
+    # Menu interativo do coordenador: docker compose run --rm coordenador
     environment:
-      DB_URL: jdbc:mysql://db-coordenador:3306/coordenador_db
+      DB_URL: "jdbc:mysql://db-coordenador:3306/coordenador_db?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
       DB_USER: coordenador
       DB_PASSWORD: ${DB_SENHA:-senha}
+      RABBITMQ_HOST: rabbitmq
     depends_on:
       rabbitmq:
         condition: service_started
       db-coordenador:
         condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 25s
 
   salas:
     build:
@@ -50,16 +55,19 @@ services:
     stop_grace_period: 25s
 
   monitor:
-    build: ./realizacao-chamada-monitor
+    build:
+      context: .
+      dockerfile: realizacao-chamada-monitor-login/realizacao-chamada-monitor/Dockerfile
     container_name: ajudanois-monitor
     stdin_open: true
     tty: true
     profiles:
       - terminal
     environment:
-      DB_URL: "jdbc:mysql://db-atividades:3306/atividades_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_URL: "jdbc:mysql://db-atividades:3306/atividades_db?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
       DB_USER: atividades
       DB_PASSWORD: ${DB_SENHA:-senha}
+      RABBITMQ_HOST: rabbitmq
       MONITOR_ID: ${MONITOR_ID:-}
     depends_on:
       rabbitmq:

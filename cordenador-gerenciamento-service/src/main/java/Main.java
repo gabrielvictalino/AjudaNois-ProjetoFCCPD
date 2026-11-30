@@ -1,6 +1,8 @@
 import java.util.Scanner;
 import java.util.List;
+import java.util.NoSuchElementException;
 
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -35,6 +37,9 @@ public class Main {
             TimeUnit.SECONDS
         );
 
+        CountDownLatch encerramento = new CountDownLatch(1);
+        Runtime.getRuntime().addShutdownHook(new Thread(encerramento::countDown, "coordenador-shutdown"));
+
         try {
 
             while (true) {
@@ -57,9 +62,26 @@ public class Main {
                 System.out.println("0 - Sair");
                 System.out.println("================================");
                 System.out.print("Escolha uma opção: ");
+                System.out.flush();
 
-                int escolha = scanner.nextInt();
-                scanner.nextLine();
+                if (!scanner.hasNextLine()) {
+                    System.out.println("\n[MS1] Sem terminal interativo: mantendo worker da outbox ativo (use 'docker compose run --rm coordenador' para abrir o menu).");
+                    try {
+                        encerramento.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return;
+                }
+
+                String linhaEscolha = scanner.nextLine().trim();
+                int escolha;
+                try {
+                    escolha = Integer.parseInt(linhaEscolha);
+                } catch (NumberFormatException e) {
+                    System.out.println("Opção inválida!");
+                    continue;
+                }
 
                 switch (escolha) {
 
@@ -322,6 +344,8 @@ public class Main {
                 }
             }
 
+        } catch (NoSuchElementException fimEntrada) {
+            System.out.println("\n[MS1] Entrada encerrada.");
         } finally {
 
             executor.shutdown();
