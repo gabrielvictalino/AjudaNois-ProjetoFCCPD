@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS inscricoes (
 
 -- Deduplicação transacional de eventos recebidos do RabbitMQ (messageId único)
 CREATE TABLE IF NOT EXISTS eventos_recebidos (
-    message_id VARCHAR(120) PRIMARY KEY,
+    message_id VARCHAR(191) PRIMARY KEY,
     routing_key VARCHAR(120) NOT NULL,
     recebido_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

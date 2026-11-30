@@ -2,9 +2,9 @@ package inscricao.messaging;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.rabbitmq.client.BuiltinExchangeType;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
+import com.rabbitmq.client.GetResponse;
 import inscricao.config.AppConfig;
 import inscricao.exception.RegraDeNegocioException;
 import inscricao.exception.RegraDeNegocioException.TipoErro;
@@ -14,11 +14,9 @@ import inscricao.model.Eventos.RemocaoSyncEvent;
 import inscricao.model.Eventos.SalaSyncEvent;
 import inscricao.service.InscricaoService;
 import mensageria.ConexaoRabbitMQ;
-import mensageria.Consumidor;
-import mensageria.MensagemRecebida;
-import mensageria.rabbitmq.DadosInvalidosException;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -28,18 +26,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Worker de recepção assíncrona do Microsserviço 4 em thread dedicada,
- * utilizando {@link ConexaoRabbitMQ} e {@link Consumidor} da biblioteca {@code atividade:mensageria:1.0}.
+ * utilizando {@link ConexaoRabbitMQ} da biblioteca compartilhada {@code atividade:mensageria:1.0}.
  *
- * <p>Alinhado ao padrão de MS5 e MS6:
+ * <p>Alinhado ao padrão dos demais serviços ({@code salas-service}, {@code processo-seletivo-service},
+ * {@code resposta-atividade-service}):
  * <ul>
- *   <li>Consome da fila única durável {@code inscricao.eventos} (bindings {@code aluno.*},
- *       {@code sala.*}, {@code processo_seletivo.*}) na exchange {@code ajudanois.eventos};</li>
+ *   <li>Consome da fila única durável {@code inscricao.eventos} provisionada em
+ *       {@code rabbitmq/definitions.json};</li>
  *   <li>Executa recepção agendada a cada 1s (configurável via {@code CONSUMER_POLL_MS}) com
  *       {@code basicGet(fila, false)} e ACK manual;</li>
  *   <li>Deduplica eventos via {@code messageId} gravado na tabela {@code eventos_recebidos}
- *       na mesma transação da atualização local;</li>
- *   <li>Distingue payloads inválidos ({@code basicNack(..., requeue = false)} → DLQ
- *       {@code inscricao.eventos.erros}) de falhas temporárias ({@code basicNack(..., requeue = true)}).</li>
+ *       na mesma transação da atualização local antes do {@code basicAck};</li>
+ *   <li>Distingue payloads inválidos ({@code basicReject(..., false)} → DLQ
+ *       {@code inscricao.eventos.erros} via {@code ajudanois.inscricao.dlx}) de falhas temporárias
+ *       ({@code basicNack(..., true)} → requeue).</li>
  * </ul>
  */
 public class EventConsumer implements AutoCloseable {
@@ -53,7 +53,6 @@ public class EventConsumer implements AutoCloseable {
     }
 
     private final AppConfig config;
-    private final ConexaoRabbitMQ conexaoRabbitMQ;
     private final InscricaoService service;
     private final ObjectMapper mapper;
     private final AtomicBoolean rodando = new AtomicBoolean(false);
@@ -61,12 +60,10 @@ public class EventConsumer implements AutoCloseable {
 
     private ScheduledExecutorService scheduler;
     private Connection connection;
-    private Consumidor consumidor;
-    private boolean topologiaPronta = false;
+    private Channel channel;
 
     public EventConsumer(AppConfig config, InscricaoService service, ObjectMapper mapper) {
         this.config = config;
-        this.conexaoRabbitMQ = new ConexaoRabbitMQ(config.toMensageriaConfig());
         this.service = service;
         this.mapper = mapper;
     }
@@ -96,12 +93,40 @@ public class EventConsumer implements AutoCloseable {
             return;
         }
         try {
-            garantirConsumidorConectado();
-            int processadas = consumidor.consumirLote(
-                    RabbitMQConfig.QUEUE_EVENTOS,
-                    LOTE_CONSUMO,
-                    this::tratarMensagemBroker
-            );
+            garantirCanalConectado();
+            int processadas = 0;
+            for (int i = 0; i < LOTE_CONSUMO && rodando.get(); i++) {
+                GetResponse entrega = channel.basicGet(RabbitMQConfig.QUEUE_EVENTOS, false);
+                if (entrega == null) {
+                    break;
+                }
+                long deliveryTag = entrega.getEnvelope().getDeliveryTag();
+                String routingKey = entrega.getEnvelope().getRoutingKey();
+                String messageId = entrega.getProps() != null ? entrega.getProps().getMessageId() : null;
+                String payload = new String(entrega.getBody(), StandardCharsets.UTF_8);
+
+                try {
+                    boolean aplicada = processarMensagem(messageId, routingKey, payload);
+                    channel.basicAck(deliveryTag, false);
+                    processadas++;
+                    if (!aplicada) {
+                        System.out.printf("[RABBITMQ-CONSUMER] Evento duplicado ignorado (messageId=%s, rk=%s).%n",
+                                messageId, routingKey);
+                    }
+                } catch (Exception erro) {
+                    AcaoFalha acao = classificarFalha(erro);
+                    if (acao == AcaoFalha.ENVIAR_PARA_DLQ) {
+                        channel.basicReject(deliveryTag, false);
+                        System.out.printf("[RABBITMQ-CONSUMER] Payload inválido em '%s' (messageId=%s) enviado para DLQ: %s%n",
+                                routingKey, messageId, erro.getMessage());
+                    } else {
+                        channel.basicNack(deliveryTag, false, true);
+                        System.out.printf("[RABBITMQ-CONSUMER] Falha temporária em '%s' (messageId=%s, requeue=true): %s%n",
+                                routingKey, messageId, erro.getMessage());
+                        break;
+                    }
+                }
+            }
             if (processadas > 0) {
                 System.out.printf("[RABBITMQ-CONSUMER] Ciclo concluído: %d evento(s) sincronizado(s) com ACK.%n",
                         processadas);
@@ -115,71 +140,21 @@ public class EventConsumer implements AutoCloseable {
         }
     }
 
-    private void tratarMensagemBroker(MensagemRecebida mensagem) throws Exception {
-        try {
-            boolean aplicada = processarMensagem(mensagem.messageId(), mensagem.routingKey(), mensagem.payload());
-            if (!aplicada) {
-                System.out.printf("[RABBITMQ-CONSUMER] Evento duplicado ignorado (messageId=%s, rk=%s).%n",
-                        mensagem.messageId(), mensagem.routingKey());
-            }
-        } catch (RegraDeNegocioException regra) {
-            if (regra.getTipoErro() == TipoErro.DADOS_INVALIDOS) {
-                System.out.printf("[RABBITMQ-CONSUMER] Payload inválido em '%s' enviado para DLQ: %s%n",
-                        mensagem.routingKey(), regra.getMessage());
-                throw new DadosInvalidosException(regra.getMessage(), regra);
-            }
-            System.out.printf("[RABBITMQ-CONSUMER] Falha temporária em '%s' (requeue=true): %s%n",
-                    mensagem.routingKey(), regra.getMessage());
-            throw regra;
-        } catch (JsonProcessingException | IllegalArgumentException erroInvalido) {
-            System.out.printf("[RABBITMQ-CONSUMER] Mensagem malformada em '%s' enviada para DLQ: %s%n",
-                    mensagem.routingKey(), erroInvalido.getMessage());
-            throw erroInvalido;
-        } catch (SQLException sqlErr) {
-            System.out.printf("[RABBITMQ-CONSUMER] Erro transitório de banco em '%s' (requeue=true): %s%n",
-                    mensagem.routingKey(), sqlErr.getMessage());
-            throw sqlErr;
-        }
-    }
-
-    private void garantirConsumidorConectado() throws IOException, TimeoutException {
-        if (connection != null && connection.isOpen() && consumidor != null && topologiaPronta) {
+    private void garantirCanalConectado() throws IOException, TimeoutException {
+        if (connection != null && connection.isOpen() && channel != null && channel.isOpen()) {
             return;
         }
         fecharConexaoSilenciosamente();
 
-        connection = conexaoRabbitMQ.criarConexao("ms4-inscricao-consumer");
-        garantirTopologiaEntrada(connection);
-        consumidor = new Consumidor(connection);
-        topologiaPronta = true;
+        connection = ConexaoRabbitMQ.conectar();
+        channel = connection.createChannel();
         System.out.printf("[RABBITMQ-CONSUMER] Conectado e monitorando fila '%s' (exchange '%s').%n",
                 RabbitMQConfig.QUEUE_EVENTOS, RabbitMQConfig.EXCHANGE_EVENTOS);
     }
 
-    private void garantirTopologiaEntrada(Connection conn) throws IOException {
-        try (Channel ch = conn.createChannel()) {
-            ch.exchangeDeclare(RabbitMQConfig.EXCHANGE_EVENTOS, BuiltinExchangeType.TOPIC, true);
-            ch.exchangeDeclare(RabbitMQConfig.EXCHANGE_DLX, BuiltinExchangeType.DIRECT, true);
-
-            ch.queueDeclare(RabbitMQConfig.QUEUE_DLQ, true, false, false, null);
-            ch.queueBind(RabbitMQConfig.QUEUE_DLQ, RabbitMQConfig.EXCHANGE_DLX, RabbitMQConfig.ROUTING_KEY_DLQ);
-
-            ch.queueDeclare(RabbitMQConfig.QUEUE_EVENTOS, true, false, false, RabbitMQConfig.dlqArguments());
-            ch.queueBind(RabbitMQConfig.QUEUE_EVENTOS, RabbitMQConfig.EXCHANGE_EVENTOS, RabbitMQConfig.BINDING_ALUNO);
-            ch.queueBind(RabbitMQConfig.QUEUE_EVENTOS, RabbitMQConfig.EXCHANGE_EVENTOS, RabbitMQConfig.BINDING_SALA);
-            ch.queueBind(
-                    RabbitMQConfig.QUEUE_EVENTOS,
-                    RabbitMQConfig.EXCHANGE_EVENTOS,
-                    RabbitMQConfig.BINDING_PROCESSO_SELETIVO
-            );
-        } catch (TimeoutException e) {
-            throw new IOException("Timeout ao fechar canal de setup da topologia de entrada.", e);
-        }
-    }
-
     /**
      * Decide se uma falha no consumo deve ser reenfileirada ({@code basicNack(..., true)})
-     * ou rejeitada para a DLQ ({@code basicNack(..., false)}).
+     * ou rejeitada para a DLQ ({@code basicReject(..., false)}).
      */
     public static AcaoFalha classificarFalha(Throwable erro) {
         if (erro instanceof RegraDeNegocioException regra) {
@@ -187,9 +162,10 @@ public class EventConsumer implements AutoCloseable {
                     ? AcaoFalha.ENVIAR_PARA_DLQ
                     : AcaoFalha.REENFILEIRAR;
         }
-        return Consumidor.deveReenfileirar(erro)
-                ? AcaoFalha.REENFILEIRAR
-                : AcaoFalha.ENVIAR_PARA_DLQ;
+        if (erro instanceof JsonProcessingException || erro instanceof IllegalArgumentException) {
+            return AcaoFalha.ENVIAR_PARA_DLQ;
+        }
+        return AcaoFalha.REENFILEIRAR;
     }
 
     /**
@@ -236,10 +212,9 @@ public class EventConsumer implements AutoCloseable {
     }
 
     private void fecharConexaoSilenciosamente() {
-        topologiaPronta = false;
         try {
-            if (consumidor != null) {
-                consumidor.close();
+            if (channel != null && channel.isOpen()) {
+                channel.close();
             }
         } catch (Exception ignored) {
         }
@@ -249,7 +224,7 @@ public class EventConsumer implements AutoCloseable {
             }
         } catch (Exception ignored) {
         }
-        consumidor = null;
+        channel = null;
         connection = null;
     }
 

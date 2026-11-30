@@ -3,86 +3,344 @@ services:
   rabbitmq:
     image: rabbitmq:4-management
     container_name: ajudanois-rabbitmq
-
     ports:
       - "5672:5672"
       - "15672:15672"
-
     environment:
       RABBITMQ_DEFAULT_USER: admin
       RABBITMQ_DEFAULT_PASS: admin
-
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
 
   coordenador:
     build: ./cordenador-gerenciamento-service
     container_name: ajudanois-coordenador
-
     stdin_open: true
     tty: true
-
     environment:
       DB_URL: jdbc:mysql://db-coordenador:3306/coordenador_db
       DB_USER: coordenador
-      DB_PASSWORD: senha
-
+      DB_PASSWORD: ${DB_SENHA:-senha}
     depends_on:
-      - rabbitmq
-      - db-coordenador
+      rabbitmq:
+        condition: service_started
+      db-coordenador:
+        condition: service_healthy
 
-  db-coordenador:
-    image: mysql:8.4
-    container_name: ajudanois-db-coordenador
-
+  salas:
+    build:
+      context: .
+      dockerfile: salas-service/Dockerfile
+    container_name: ajudanois-salas
+    # Sem stdin_open/tty: `up` roda só a mensageria (consumo + outbox).
+    # Menu interativo do professor: docker compose run --rm salas
     environment:
-      MYSQL_DATABASE: coordenador_db
-      MYSQL_USER: coordenador
-      MYSQL_PASSWORD: senha
-      MYSQL_ROOT_PASSWORD: root_senha
+      DB_URL: "jdbc:mysql://db-salas:3306/salas_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_USER: salas
+      DB_PASSWORD: ${DB_SENHA:-senha}
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db-salas:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 25s
 
-    volumes:
-      - coordenador_data:/var/lib/mysql
-
-  inscricao-processo-seletivo:
-    build: ./inscricao-processo-seletivo-service
-    container_name: ajudanois-inscricao-ps
-
+  monitor:
+    build: ./realizacao-chamada-monitor
+    container_name: ajudanois-monitor
     stdin_open: true
     tty: true
-
+    profiles:
+      - terminal
     environment:
-      DB_URL: jdbc:mysql://db-inscricao-ps:3306/inscricao_ps_db?useSSL=false&allowPublicKeyRetrieval=true
+      DB_URL: "jdbc:mysql://db-atividades:3306/atividades_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_USER: atividades
+      DB_PASSWORD: ${DB_SENHA:-senha}
+      MONITOR_ID: ${MONITOR_ID:-}
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db-atividades:
+        condition: service_healthy
+
+  login:
+    build:
+      context: .
+      dockerfile: login-service/Dockerfile
+    container_name: ajudanois-login
+    ports:
+      - "8087:8087"
+    environment:
+      DB_URL: "jdbc:mysql://db-login:3306/login_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_USER: login
+      DB_PASSWORD: ${DB_SENHA:-senha}
+      RABBITMQ_HOST: rabbitmq
+      COORDENADOR_ID: ${COORDENADOR_ID:-1}
+      COORDENADOR_LOGIN: ${COORDENADOR_LOGIN:-}
+      COORDENADOR_SENHA: ${COORDENADOR_SENHA:-}
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db-login:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 25s
+
+  aluno:
+    build:
+      context: .
+      dockerfile: resposta-atividade-service/Dockerfile
+    container_name: ajudanois-aluno
+    ports:
+      - "8086:8086"
+    environment:
+      DB_URL: "jdbc:mysql://db-respostas:3306/respostas_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_USER: respostas
+      DB_PASSWORD: ${DB_SENHA:-senha}
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db-respostas:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 40s
+
+  processo-seletivo:
+    build:
+      context: .
+      dockerfile: processo-seletivo-service/Dockerfile
+    container_name: ajudanois-processo-seletivo
+    # Sem stdin_open/tty: `up` roda só a mensageria (consumo + outbox).
+    # Menu interativo do professor: docker compose run --rm processo-seletivo
+    environment:
+      DB_URL: "jdbc:mysql://db-processo-seletivo:3306/processo_seletivo_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_USER: processo_seletivo
+      DB_PASSWORD: ${DB_SENHA:-senha}
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db-processo-seletivo:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 25s
+
+  inscricao-processo-seletivo:
+    build:
+      context: .
+      dockerfile: inscricao-processo-seletivo-service/Dockerfile
+    container_name: ajudanois-inscricao-ps
+    # Sem stdin_open/tty: `up` roda em modo headless (consumo + outbox).
+    # Menu interativo do aluno: docker compose run --rm inscricao-processo-seletivo
+    environment:
+      DB_URL: "jdbc:mysql://db-inscricao-ps:3306/inscricao_ps_db?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
       DB_USER: inscricao
-      DB_PASSWORD: senha
+      DB_PASSWORD: ${DB_SENHA:-senha}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: admin
-      RABBITMQ_PASS: admin
+      RABBITMQ_PASSWORD: admin
       OUTBOX_RETRY_MS: 2000
       CONSUMER_POLL_MS: 1000
-
+      ALUNO_ID: ${ALUNO_ID:-}
     depends_on:
-      - rabbitmq
-      - db-inscricao-ps
+      rabbitmq:
+        condition: service_started
+      db-inscricao-ps:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 25s
 
-  db-inscricao-ps:
+  # Bancos de dados: um MySQL por microsserviço.
+
+  db-coordenador: # MS1 — gerenciamento
+    image: mysql:8.4
+    container_name: ajudanois-db-coordenador
+    command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
+    ports:
+      - "3311:3306"
+    environment:
+      MYSQL_DATABASE: coordenador_db
+      MYSQL_USER: coordenador
+      MYSQL_PASSWORD: ${DB_SENHA:-senha}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_SENHA:-root_senha}
+    volumes:
+      - coordenador_data:/var/lib/mysql
+      - ./database/ms1-coordenador:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  db-salas: # MS2 — salas
+    image: mysql:8.4
+    container_name: ajudanois-db-salas
+    command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
+    ports:
+      - "3312:3306"
+    environment:
+      MYSQL_DATABASE: salas_db
+      MYSQL_USER: salas
+      MYSQL_PASSWORD: ${DB_SENHA:-senha}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_SENHA:-root_senha}
+    volumes:
+      - salas_data:/var/lib/mysql
+      - ./database/ms2-salas:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  db-processo-seletivo: # MS3 — processo seletivo e monitores
+    image: mysql:8.4
+    container_name: ajudanois-db-processo-seletivo
+    command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
+    ports:
+      - "3313:3306"
+    environment:
+      MYSQL_DATABASE: processo_seletivo_db
+      MYSQL_USER: processo_seletivo
+      MYSQL_PASSWORD: ${DB_SENHA:-senha}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_SENHA:-root_senha}
+    volumes:
+      - processo_seletivo_data:/var/lib/mysql
+      - ./database/ms3-processo-seletivo:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  db-inscricao-ps: # MS4 — inscrição em processo seletivo
     image: mysql:8.4
     container_name: ajudanois-db-inscricao-ps
-
+    command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
     ports:
-      - "3307:3306"
-
+      - "3314:3306"
     environment:
       MYSQL_DATABASE: inscricao_ps_db
       MYSQL_USER: inscricao
-      MYSQL_PASSWORD: senha
-      MYSQL_ROOT_PASSWORD: root_senha
-
+      MYSQL_PASSWORD: ${DB_SENHA:-senha}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_SENHA:-root_senha}
     volumes:
       - inscricao_ps_data:/var/lib/mysql
+      - ./database/ms4-inscricao:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  db-atividades: # MS5 — atividades, correção e ranking
+    image: mysql:8.4
+    container_name: ajudanois-db-atividades
+    command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
+    ports:
+      - "3315:3306"
+    environment:
+      MYSQL_DATABASE: atividades_db
+      MYSQL_USER: atividades
+      MYSQL_PASSWORD: ${DB_SENHA:-senha}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_SENHA:-root_senha}
+    volumes:
+      - atividades_data:/var/lib/mysql
+      - ./database/ms5-atividades:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  db-respostas: # MS6 — respostas do aluno
+    image: mysql:8.4
+    container_name: ajudanois-db-respostas
+    command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
+    ports:
+      - "3316:3306"
+    environment:
+      MYSQL_DATABASE: respostas_db
+      MYSQL_USER: respostas
+      MYSQL_PASSWORD: ${DB_SENHA:-senha}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_SENHA:-root_senha}
+    volumes:
+      - respostas_data:/var/lib/mysql
+      - ./database/ms6-respostas:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  db-login: # MS7 — login
+    image: mysql:8.4
+    container_name: ajudanois-db-login
+    command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
+    ports:
+      - "3317:3306"
+    environment:
+      MYSQL_DATABASE: login_db
+      MYSQL_USER: login
+      MYSQL_PASSWORD: ${DB_SENHA:-senha}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_SENHA:-root_senha}
+    volumes:
+      - login_data:/var/lib/mysql
+      - ./database/ms7-login:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  db-matricula: # MS8 — entrada na sala
+    image: mysql:8.4
+    container_name: ajudanois-db-matricula
+    command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
+    ports:
+      - "3318:3306"
+    environment:
+      MYSQL_DATABASE: matricula_db
+      MYSQL_USER: matricula
+      MYSQL_PASSWORD: ${DB_SENHA:-senha}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_SENHA:-root_senha}
+    volumes:
+      - matricula_data:/var/lib/mysql
+      - ./database/ms8-matricula:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
 
 volumes:
   rabbitmq_data:
   coordenador_data:
+  salas_data:
+  processo_seletivo_data:
   inscricao_ps_data:
+  atividades_data:
+  respostas_data:
+  login_data:
+  matricula_data:
