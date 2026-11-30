@@ -26,6 +26,16 @@ class EventosTest {
         }
 
         @Override
+        public void alunoSalvo(String messageId, String routingKey, int id, String nome) {
+            chamadas.add("alunoSalvo:" + messageId + ":" + routingKey + ":" + id + ":" + nome);
+        }
+
+        @Override
+        public void alunoRemovido(String messageId, String routingKey, int id) {
+            chamadas.add("alunoRemovido:" + messageId + ":" + routingKey + ":" + id);
+        }
+
+        @Override
         public void processoSeletivoAtualizado(String messageId, String routingKey, int id, int salaId,
                                                String status) {
             chamadas.add("processo:" + messageId + ":" + routingKey + ":" + id + ":" + salaId + ":" + status);
@@ -97,9 +107,26 @@ class EventosTest {
     }
 
     @Test
+    void alunoCriadoAtualizadoERemovidoAtualizamACopia() throws Exception {
+        eventos.processar("c-10", "aluno.criado", "{\"id\":11,\"nome\":\"Bruno\",\"login\":\"b\",\"senha\":\"x\"}");
+        eventos.processar("c-11", "aluno.atualizado", "{\"id\":11,\"nome\":\"Bruno Lima\"}");
+        eventos.processar("c-12", "aluno.removido", "{\"id\":11}");
+        assertEquals(List.of("alunoSalvo:c-10:aluno.criado:11:Bruno",
+            "alunoSalvo:c-11:aluno.atualizado:11:Bruno Lima",
+            "alunoRemovido:c-12:aluno.removido:11"), copias.chamadas);
+    }
+
+    @Test
+    void alunoSemNomePedeDescarte() {
+        assertThrows(IllegalArgumentException.class,
+            () -> eventos.processar("c-13", "aluno.criado", "{\"id\":11}"));
+        assertTrue(copias.chamadas.isEmpty());
+    }
+
+    @Test
     void eventoDesconhecidoPedeDescarte() {
         IllegalArgumentException erro = assertThrows(IllegalArgumentException.class,
-            () -> eventos.processar("m-9", "aluno.criado", "{\"id\":5,\"nome\":\"Z\"}"));
-        assertTrue(erro.getMessage().contains("aluno.criado"));
+            () -> eventos.processar("m-9", "monitor.designado", "{\"id\":5}"));
+        assertTrue(erro.getMessage().contains("monitor.designado"));
     }
 }

@@ -4,18 +4,18 @@ Módulo Maven: [`salas-service/`](../salas-service/) · Banco: `db-salas` ([`dat
 
 ## Responsabilidade
 
-O **professor** cria, renomeia e remove as **salas** que terão os processos seletivos. O MS2 é o **único dono** da entidade `Sala`; os demais serviços (MS3, MS4, MS5, MS6, MS8) guardam só cópias, atualizadas por evento.
+O **professor** cria, renomeia e remove as **salas** que terão os processos seletivos. A sala já é criada **com os alunos dentro** (matrículas). O MS2 é o **único dono** da entidade `Sala`; os demais serviços (MS3, MS4, MS5, MS6, MS8) guardam só cópias, atualizadas por evento.
 
 ## Arquitetura
 
 ```mermaid
 flowchart LR
-    MS1["MS1 Coordenador"] -- "professor.*" --> EX["ajudanois.eventos (topic)"]
+    MS1["MS1 Coordenador"] -- "professor.* / aluno.*" --> EX["ajudanois.eventos (topic)"]
     MS3["MS3 Processo Seletivo"] -- "processo_seletivo.*" --> EX
     EX --> Q["salas.eventos<br/>(DLQ: salas.eventos.erros)"]
     Q --> MS2["MS2 Salas"]
-    MS2 <--> DB[("db-salas<br/>salas + cópias<br/>eventos_outbox / eventos_recebidos")]
-    MS2 -- "sala.criada / atualizada / removida" --> EX
+    MS2 <--> DB[("db-salas<br/>salas + matriculas + cópias<br/>eventos_outbox / eventos_recebidos")]
+    MS2 -- "sala.* / matricula.criada / matricula.removida" --> EX
 ```
 
 Duas threads de mensageria rodam à parte do menu, então o professor nunca espera o RabbitMQ:
@@ -31,8 +31,11 @@ Duas threads de mensageria rodam à parte do menu, então o professor nunca espe
 
 | Routing key | Corpo JSON |
 | --- | --- |
-| `sala.criada` / `sala.atualizada` | `{"id", "nome", "professor_id", "professor_nome", "versao"}` |
+| `sala.criada` | `{"id", "nome", "professor_id", "professor_nome", "versao", "alunos_ids"}` |
+| `sala.atualizada` | `{"id", "nome", "professor_id", "professor_nome", "versao"}` |
 | `sala.removida` | `{"id"}` |
+| `matricula.criada` | `{"aluno_id", "sala_id"}` — um por aluno colocado na sala (lido pelo MS6) |
+| `matricula.removida` | `{"aluno_id", "sala_id"}` — um por aluno quando a sala é removida |
 
 **Consumidos** (fila `salas.eventos`):
 
@@ -40,12 +43,17 @@ Duas threads de mensageria rodam à parte do menu, então o professor nunca espe
 | --- | --- |
 | `professor.criado` / `professor.atualizado` (MS1) | upsert em `professores`, `ativo = TRUE` (login/senha do evento são ignorados) |
 | `professor.removido` (MS1) | remoção lógica (`ativo = FALSE`) |
+| `aluno.criado` / `aluno.atualizado` (MS1) | upsert em `alunos`, `ativo = TRUE` (login/senha ignorados) |
+| `aluno.removido` (MS1) | remoção lógica (`ativo = FALSE`) |
 | `processo_seletivo.publicado` / `.encerrado` (MS3) | upsert em `processos_seletivos`; `ENCERRADO` é definitivo |
 
 ## Regras
 
 - Só professor **ativo** (cópia do MS1) cria sala.
 - Nome da sala: obrigatório, até 150 caracteres, **único por professor**.
+- A sala é criada com **pelo menos um aluno** (até 200). Todos precisam estar **ativos** na cópia do MS1; se algum não estiver, a sala não é criada.
+- Sala, matrículas e eventos (`sala.criada` + um `matricula.criada` por aluno) vão na **mesma transação**: entra tudo ou nada. Os alunos escolhidos ficam travados (`FOR SHARE`) até o commit, então um `aluno.removido` simultâneo espera.
+- Ao remover a sala, as matrículas saem junto (`ON DELETE CASCADE`) e sai um `matricula.removida` por aluno.
 - Só o dono mexe na sala.
 - Não é possível remover sala com processo seletivo `ABERTO` (usa a cópia de MS3).
 

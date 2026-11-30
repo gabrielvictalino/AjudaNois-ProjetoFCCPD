@@ -6,7 +6,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import salas.Payloads;
 import salas.RegraDeNegocioException;
 import salas.Validacao;
@@ -30,8 +34,19 @@ public class SalaRepository {
         }
     }
 
-    public Sala criar(int professorId, String nome) throws Exception {
+    public record Aluno(int id, String nome) {}
+
+    /**
+     * Cria a sala já com os alunos dentro. Sala, matrículas e eventos ({@code sala.criada} e um
+     * {@code matricula.criada} por aluno) são gravados na MESMA transação: ou entra tudo, ou nada.
+     * Se algum aluno não existir ou estiver inativo, a sala não é criada.
+     */
+    public Sala criar(int professorId, String nome, List<Integer> alunosIds) throws Exception {
         String nomeValido = Validacao.nomeDaSala(nome);
+        if (alunosIds == null || alunosIds.isEmpty()) {
+            throw new RegraDeNegocioException("Informe pelo menos um aluno para a sala.");
+        }
+        List<Integer> alunos = List.copyOf(new LinkedHashSet<>(alunosIds));
         try {
             return Conexao.transacaoRetornando(conexao -> {
                 String professorNome = professorAtivo(conexao, professorId);
@@ -39,9 +54,19 @@ public class SalaRepository {
                     throw new RegraDeNegocioException("Professor " + professorId
                         + " não encontrado ou inativo (o cadastro vem do coordenador, via evento).");
                 }
+                // Trava as linhas dos alunos: um aluno.removido que chegue agora espera esta transação.
+                List<Integer> invalidos = alunosInvalidos(conexao, alunos);
+                if (!invalidos.isEmpty()) {
+                    throw new RegraDeNegocioException("Aluno(s) não encontrado(s) ou inativo(s): " + invalidos
+                        + ". O coordenador (MS1) precisa cadastrá-los e o evento aluno.criado precisa ter chegado aqui.");
+                }
                 int id = inserir(conexao, nomeValido, professorId);
+                matricular(conexao, id, alunos);
                 OutboxRepository.registrar(conexao, "sala.criada",
-                    Payloads.sala(id, nomeValido, professorId, professorNome, 1));
+                    Payloads.salaComAlunos(id, nomeValido, professorId, professorNome, 1, alunos));
+                for (int alunoId : alunos) {
+                    OutboxRepository.registrar(conexao, "matricula.criada", Payloads.matricula(alunoId, id));
+                }
                 return new Sala(id, nomeValido, professorId, 1);
             });
         } catch (SQLException erro) {
@@ -90,12 +115,29 @@ public class SalaRepository {
                 throw new RegraDeNegocioException("A sala " + salaId + " tem " + abertos
                     + " processo(s) seletivo(s) aberto(s). Encerre-o(s) antes de remover a sala.");
             }
+            // As matrículas saem junto (ON DELETE CASCADE); avisa os outros serviços de cada uma.
+            for (int alunoId : idsMatriculados(conexao, salaId)) {
+                OutboxRepository.registrar(conexao, "matricula.removida", Payloads.matricula(alunoId, salaId));
+            }
             try (PreparedStatement stmt = conexao.prepareStatement("DELETE FROM salas WHERE id = ?")) {
                 stmt.setInt(1, salaId);
                 stmt.executeUpdate();
             }
             OutboxRepository.registrar(conexao, "sala.removida", Payloads.salaRemovida(salaId));
         });
+    }
+
+    /** Alunos ativos (cópia do MS1) que podem ser colocados numa sala. */
+    public List<Aluno> listarAlunosAtivos() throws SQLException {
+        return lerAlunos("SELECT id, nome FROM alunos WHERE ativo = TRUE ORDER BY id", null);
+    }
+
+    /** Alunos matriculados na sala. */
+    public List<Aluno> alunosDaSala(int salaId) throws SQLException {
+        return lerAlunos("""
+            SELECT a.id, a.nome FROM matriculas m JOIN alunos a ON a.id = m.aluno_id
+            WHERE m.sala_id = ? ORDER BY a.id
+            """, salaId);
     }
 
     public List<Sala> listarDoProfessor(int professorId) throws SQLException {
@@ -121,6 +163,71 @@ public class SalaRepository {
     }
 
     // ------------------------------------------------------------------ internos
+
+    private static List<Aluno> lerAlunos(String sql, Integer parametro) throws SQLException {
+        List<Aluno> alunos = new ArrayList<>();
+        try (Connection conexao = Conexao.conectar(); PreparedStatement stmt = conexao.prepareStatement(sql)) {
+            if (parametro != null) {
+                stmt.setInt(1, parametro);
+            }
+            try (ResultSet resultado = stmt.executeQuery()) {
+                while (resultado.next()) {
+                    alunos.add(new Aluno(resultado.getInt("id"), resultado.getString("nome")));
+                }
+            }
+        }
+        return alunos;
+    }
+
+    /** IDs da lista que não existem ou estão inativos. Trava (FOR SHARE) os que existem. */
+    private static List<Integer> alunosInvalidos(Connection conexao, List<Integer> alunosIds) throws SQLException {
+        Set<Integer> ativos = new HashSet<>();
+        String marcadores = String.join(",", Collections.nCopies(alunosIds.size(), "?"));
+        try (PreparedStatement stmt = conexao.prepareStatement(
+                "SELECT id FROM alunos WHERE ativo = TRUE AND id IN (" + marcadores + ") FOR SHARE")) {
+            for (int i = 0; i < alunosIds.size(); i++) {
+                stmt.setInt(i + 1, alunosIds.get(i));
+            }
+            try (ResultSet resultado = stmt.executeQuery()) {
+                while (resultado.next()) {
+                    ativos.add(resultado.getInt(1));
+                }
+            }
+        }
+        List<Integer> invalidos = new ArrayList<>();
+        for (int id : alunosIds) {
+            if (!ativos.contains(id)) {
+                invalidos.add(id);
+            }
+        }
+        return invalidos;
+    }
+
+    private static List<Integer> idsMatriculados(Connection conexao, int salaId) throws SQLException {
+        List<Integer> ids = new ArrayList<>();
+        try (PreparedStatement stmt = conexao.prepareStatement(
+                "SELECT aluno_id FROM matriculas WHERE sala_id = ? ORDER BY aluno_id")) {
+            stmt.setInt(1, salaId);
+            try (ResultSet resultado = stmt.executeQuery()) {
+                while (resultado.next()) {
+                    ids.add(resultado.getInt(1));
+                }
+            }
+        }
+        return ids;
+    }
+
+    private static void matricular(Connection conexao, int salaId, List<Integer> alunosIds) throws SQLException {
+        try (PreparedStatement stmt = conexao.prepareStatement(
+                "INSERT INTO matriculas (sala_id, aluno_id) VALUES (?, ?)")) {
+            for (int alunoId : alunosIds) {
+                stmt.setInt(1, salaId);
+                stmt.setInt(2, alunoId);
+                stmt.addBatch();
+            }
+            stmt.executeBatch();
+        }
+    }
 
     private static boolean atualizarSeVersaoConfere(Connection conexao, int salaId, int professorId, String nome,
                                                     int versaoLida) throws SQLException {

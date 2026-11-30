@@ -1,6 +1,7 @@
 package salas;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -20,6 +21,25 @@ public final class Payloads {
         dados.put("professor_id", professorId);
         dados.put("professor_nome", professorNome);
         dados.put("versao", versao);
+        return dados;
+    }
+
+    /**
+     * Usado em {@code sala.criada} quando a sala já nasce com alunos: mesmo contrato de
+     * {@link #sala} mais a lista {@code alunos_ids}.
+     */
+    public static Map<String, Object> salaComAlunos(int id, String nome, int professorId, String professorNome,
+                                                    int versao, List<Integer> alunosIds) {
+        Map<String, Object> dados = sala(id, nome, professorId, professorNome, versao);
+        dados.put("alunos_ids", List.copyOf(alunosIds));
+        return dados;
+    }
+
+    /** Usado em {@code matricula.criada}: contrato lido pelo MS6 (aluno_id, sala_id). */
+    public static Map<String, Object> matricula(int alunoId, int salaId) {
+        Map<String, Object> dados = new LinkedHashMap<>();
+        dados.put("aluno_id", alunoId);
+        dados.put("sala_id", salaId);
         return dados;
     }
 
