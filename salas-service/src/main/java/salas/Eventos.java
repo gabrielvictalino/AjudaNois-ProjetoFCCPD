@@ -36,6 +36,10 @@ public class Eventos {
                 copias.professorSalvo(messageId, routingKey, inteiro(dados, "id"), texto(dados, "nome", 150));
             case "professor.removido" ->
                 copias.professorRemovido(messageId, routingKey, inteiro(dados, "id"));
+            case "aluno.criado", "aluno.atualizado" ->
+                copias.alunoSalvo(messageId, routingKey, inteiro(dados, "id"), texto(dados, "nome", 150));
+            case "aluno.removido" ->
+                copias.alunoRemovido(messageId, routingKey, inteiro(dados, "id"));
             // O status vem da routing key: não depende de o produtor preencher o campo.
             case "processo_seletivo.publicado" ->
                 copias.processoSeletivoAtualizado(messageId, routingKey, inteiro(dados, "id"),
