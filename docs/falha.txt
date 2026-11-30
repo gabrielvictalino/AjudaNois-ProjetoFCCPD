@@ -1,0 +1,54 @@
+== Teste de falha: RabbitMQ fora do ar durante o envio de respostas (MS6 -> MS5)
+== 2026-11-30 04:29:12 UTC
+
+[04:29:12] $ docker compose stop rabbitmq
+ Container ajudanois-bench-rabbitmq-1 Stopped 
+[04:29:17] POST /alunos/1/atividades/1/respostas -> HTTP 202
+[04:29:17] POST /alunos/2/atividades/1/respostas -> HTTP 202
+[04:29:17] POST /alunos/3/atividades/1/respostas -> HTTP 202
+
+[04:29:23] Outbox do MS6 com o RabbitMQ parado:
++----+------------------+----------+------------+-------------+
+| id | routing_key      | status   | tentativas | ultimo_erro |
++----+------------------+----------+------------+-------------+
+|  1 | resposta.enviada | PENDENTE |          0 |             |
+|  2 | resposta.enviada | PENDENTE |          0 |             |
+|  3 | resposta.enviada | PENDENTE |          0 |             |
++----+------------------+----------+------------+-------------+
+[04:29:24] Respostas no MS5: 0
+
+[04:29:25] $ docker compose start rabbitmq
+ Container ajudanois-bench-rabbitmq-1 Started 
+[04:29:37] Outbox do MS6 depois de religar:
++----+------------------+-----------+------------+-------------+
+| id | routing_key      | status    | tentativas | ultimo_erro |
++----+------------------+-----------+------------+-------------+
+|  1 | resposta.enviada | PUBLICADO |          1 |             |
+|  2 | resposta.enviada | PUBLICADO |          1 |             |
+|  3 | resposta.enviada | PUBLICADO |          1 |             |
++----+------------------+-----------+------------+-------------+
+[04:29:41] Respostas no MS5:
++--------------------------------------+----------+--------------+
+| resposta_id                          | aluno_id | atividade_id |
++--------------------------------------+----------+--------------+
+| 73d1c5d8-c67c-4a7c-bd3f-767bec10b74b |        1 |            1 |
+| 2a74a296-020f-4503-8a11-7d036d3724fc |        2 |            1 |
+| 7bb95e93-6bc3-4919-911f-e822a8e68f08 |        3 |            1 |
++--------------------------------------+----------+--------------+
+
+== Log do MS6 (container aluno) no período
+Recepção indisponível; nova tentativa em 2s: Connect timed out
+Publicação indisponível; outbox preservada: Connect timed out
+Recepção indisponível; nova tentativa em 2s: Connection refused (connect failed)
+Publicação indisponível; outbox preservada: Connection refused (connect failed)
+Recepção indisponível; nova tentativa em 2s: Connection refused (connect failed)
+Publicação indisponível; outbox preservada: Connection refused (connect failed)
+Recepção indisponível; nova tentativa em 2s: Connection refused (connect failed)
+Publicação indisponível; outbox preservada: Connection refused (connect failed)
+Recepção indisponível; nova tentativa em 2s: Connection refused (connect failed)
+Publicação indisponível; outbox preservada: Connection refused (connect failed)
+Recepção indisponível; nova tentativa em 2s: Connection refused (connect failed)
+Publicação indisponível; outbox preservada: Connection refused (connect failed)
+Resposta publicada: 73d1c5d8-c67c-4a7c-bd3f-767bec10b74b
+Resposta publicada: 2a74a296-020f-4503-8a11-7d036d3724fc
+Resposta publicada: 7bb95e93-6bc3-4919-911f-e822a8e68f08
