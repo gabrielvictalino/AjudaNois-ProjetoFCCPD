@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Relatório da Parte 2</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #111; }
+  h1 { font-size: 20pt; margin: 0 0 6pt; }
+  h2 { font-size: 14pt; margin: 16pt 0 4pt; border-bottom: 1px solid #ccc; padding-bottom: 2pt; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 10pt 0 3pt; break-after: avoid; }
+  p { margin: 4pt 0; }
+  ul { margin: 3pt 0 3pt 16pt; padding: 0; }
+  li { margin: 1pt 0; }
+  code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f2f2f2; padding: 0 2px; }
+  table { border-collapse: collapse; margin: 6pt 0; font-size: 9.5pt; break-inside: avoid; }
+  th, td { border: 1px solid #bbb; padding: 2pt 6pt; }
+  th { background: #eee; }
+  td.n { text-align: right; }
+  pre { font-family: Consolas, monospace; font-size: 8pt; background: #f6f6f6; border: 1px solid #ddd; padding: 6pt; white-space: pre-wrap; break-inside: avoid; }
+  img { max-width: 100%; }
+  .nota { font-size: 9pt; color: #444; }
+</style>
+</head>
+<body>
+
+<h1>Relatório da Parte 2</h1>
+<p>Para rodar o sistema: <code>docker compose up -d --build</code> na raiz do repositório.</p>
+
+<h2>Arquitetura</h2>
+<p>Cada microsserviço roda no seu próprio container e tem o seu próprio banco MySQL. Um serviço não acessa o banco do outro, eles só conversam por eventos no RabbitMQ (exchange <code>ajudanois.eventos</code>). Quando um serviço precisa de um dado que é de outro, por exemplo o nome do aluno, ele guarda uma cópia que vai sendo atualizada pelos eventos.</p>
+<p>Por que cada um é separado:</p>
+<ul>
+  <li><b>Microsserviço 1 (coordenador):</b> só ele cadastra e remove alunos e professores. Os outros só guardam uma cópia.</li>
+  <li><b>Microsserviço 2 (salas):</b> o professor cria a sala já com os alunos matriculados, e também renomeia e remove. Vários serviços usam as salas e as matrículas, mas só esse altera.</li>
+  <li><b>Microsserviço 3 (processo seletivo):</b> o professor publica o processo e aceita os monitores, então a decisão de quem vira monitor fica num lugar só.</li>
+  <li><b>Microsserviço 4 (inscrição):</b> o aluno se inscreve no processo. Fica separado porque é aqui que tem o controle de vagas e de inscrição repetida.</li>
+  <li><b>Microsserviço 5 (atividade e ranking):</b> o monitor cria e corrige a atividade e fecha o ranking. A ordem de quem acertou primeiro é decidida só aqui.</li>
+  <li><b>Microsserviço 6 (respostas):</b> o aluno manda as respostas pela API (porta 8086). Ele responde na hora com 202 e não fica esperando a correção.</li>
+  <li><b>Microsserviço 7 (login):</b> faz a autenticação pela API (porta 8087) e guarda as senhas com hash num banco só dele.</li>
+</ul>
+<p><img src="arquitetura.jpg" alt="Diagrama da arquitetura: os 7 microsserviços publicam na exchange ajudanois.eventos do RabbitMQ, que roteia para uma fila por serviço"></p>
+
+<p>Funcionando de ponta a ponta: quando o professor cria uma sala com alunos, o microsserviço 2 publica <code>sala.criada</code> e um <code>matricula.criada</code> por aluno, e o microsserviço 6 passa a mostrar essa sala pros alunos. O microsserviço 3 publica o processo seletivo e o microsserviço 4 recebe. O aluno se inscreve pelo microsserviço 4 e a inscrição chega no microsserviço 3 como INSCRITO (Bruno e Caio, no nosso teste). Quando o professor aceita um aluno como monitor, o processo passa de 0/1 para 1/1 e o evento <code>monitor.designado</code> é publicado pro microsserviço 5.</p>
+
+<h3>Como as mensagens não se perdem</h3>
+<p>Quando um serviço muda um dado, ele grava o evento na tabela <code>eventos_outbox</code> no mesmo commit. Depois um worker manda o evento pro RabbitMQ como mensagem persistente e espera a confirmação do broker (publisher confirms). Só aí o evento vira PUBLICADO. Se o RabbitMQ estiver fora, o evento fica PENDENTE e é enviado quando ele voltar.</p>
+<p>As filas são duráveis e o consumidor só dá ACK depois de salvar no banco dele. Se o banco estiver fora, ele devolve a mensagem pra fila (nack com requeue). Se a mensagem for inválida, ela vai pra fila de erros, que tem o nome da fila com <code>.erros</code> no final.</p>
+<p>Se a mesma mensagem chegar duas vezes, nada é duplicado, porque o serviço confere o messageId ou usa chave única no banco.</p>
+<p>Todo evento publicado precisa ter uma fila de destino, porque a publicação usa <code>mandatory</code>. Nos testes de ponta a ponta achamos uma exceção: o microsserviço 5 publicava <code>atividade.finalizada</code>, que nenhum serviço consome. Esse evento ficava PENDENTE para sempre e, como a outbox publica em ordem, travava todos os eventos seguintes do monitor (novas atividades e correções). Corrigimos removendo o evento (PR #26), porque o resultado da atividade já sai completo nos <code>correcao.realizada</code> da mesma transação.</p>
+
+<h2>Trecho paralelo</h2>
+<p><b>Onde está:</b> no microsserviço 7 (login), PR #27.</p>
+<ul>
+  <li><code>login-service/src/main/java/login/ProcessadorLote.java</code>, método <code>processar</code> (linhas 86 a 127): divide o lote por usuário (<code>ALUNO:&lt;id&gt;</code> ou <code>PROFESSOR:&lt;id&gt;</code>) e processa os usuários diferentes ao mesmo tempo com um <code>ExecutorService</code> (<code>invokeAll</code>). Os eventos do mesmo usuário ficam na mesma tarefa e na ordem de chegada.</li>
+  <li><code>login-service/src/main/java/login/Mensageria.java</code>, método <code>receber</code> (linhas 54 a 101): pega até 50 mensagens da fila <code>login.eventos</code>, entrega o lote ao <code>ProcessadorLote</code> e só depois manda ACK, reject ou nack de cada mensagem, na thread do canal, porque o canal do RabbitMQ não pode ser usado por várias threads.</li>
+  <li>A quantidade de threads vem da variável <code>LOGIN_WORKERS</code> (padrão: número de núcleos). Com <code>LOGIN_WORKERS=1</code> o serviço volta a ser sequencial.</li>
+</ul>
+<p><b>O que foi paralelizado:</b> a criação das contas que chegam pelos eventos <code>aluno.criado</code> e <code>professor.criado</code>. Cada conta calcula o hash da senha com PBKDF2-HMAC-SHA256 com 600.000 iterações (<code>Senha.java</code>), uns 0,2 s de CPU por senha. É o caso de cadastrar uma turma inteira no começo do semestre.</p>
+<p><b>Como medimos:</b> com a classe <code>BenchmarkParalelismo</code> do próprio serviço, que roda o <code>ProcessadorLote</code> e o <code>Senha.criar</code> reais com 32 usuários, 1 rodada de aquecimento descartada e 5 repetições por configuração, dentro do container do login (Java 21, 18 núcleos disponíveis no Docker, mesmo ambiente do benchmark abaixo).</p>
+<p><code>docker compose exec -T login java -cp "app.jar:lib/*" login.BenchmarkParalelismo 32 5</code></p>
+<table>
+  <tr><th>Threads</th><th>Tempo médio (s)</th><th>Desvio (s)</th><th>Contas/s</th><th>Speedup</th></tr>
+  <tr><td class="n">1 (sequencial)</td><td class="n">6,960</td><td class="n">0,123</td><td class="n">4,6</td><td class="n">1,00×</td></tr>
+  <tr><td class="n">2</td><td class="n">3,188</td><td class="n">0,053</td><td class="n">10,0</td><td class="n">2,18×</td></tr>
+  <tr><td class="n">4</td><td class="n">1,712</td><td class="n">0,019</td><td class="n">18,7</td><td class="n">4,06×</td></tr>
+  <tr><td class="n">18 (paralelo)</td><td class="n">0,890</td><td class="n">0,057</td><td class="n">36,0</td><td class="n">7,82×</td></tr>
+</table>
+<p><b>Versão sequencial, 1 thread:</b> 6,96 s. <b>Versão paralela, 18 threads:</b> 0,89 s. <b>Speedup:</b> 6,96 / 0,89 = <b>7,82×</b>.</p>
+<p>Até 4 threads o ganho é linear, porque cada senha é cálculo puro de CPU e as contas são independentes. Com 2 threads deu um pouco mais que 2× porque a rodada sequencial ainda pega a JVM menos aquecida (o aquecimento só usa 4 contas). Com 18 threads a eficiência cai para 43%: 32 contas divididas em 18 threads deixam algumas threads com 2 contas e outras com 1, e os núcleos do Docker incluem núcleos de eficiência e hyperthreading, que rendem menos que um núcleo de desempenho. No PR #27 a mesma medição, com 3 repetições e 16 núcleos, deu 4,54 s contra 0,67 s (6,79×).</p>
+
+<h2>Benchmark</h2>
+<p><b>O que medimos:</b> o caminho de uma resposta de aluno pelo sistema, sem mudar nada no código. O aluno manda a resposta pela API do microsserviço 6, ela entra na outbox, vai pro RabbitMQ e é gravada no microsserviço 5. Em cada execução medimos três tempos, todos contados a partir do primeiro envio: quando a API respondeu 202 pra todo mundo (<code>t_api</code>), quando a outbox publicou tudo (<code>t_outbox</code>) e quando todas as respostas chegaram no banco do microsserviço 5 (<code>t_total</code>). Também medimos a latência de cada requisição e o uso de CPU de cada container.</p>
+<p><b>Como:</b> com o script <code>benchmark/benchmark.py</code>, que sobe uma pilha separada só com o RabbitMQ, os microsserviços 5 e 6 e os bancos deles, grava 1000 alunos matriculados numa atividade de 5 questões e faz N alunos mandarem resposta, com C requisições em paralelo. Antes de cada execução ele limpa as respostas e as outboxes. A metodologia completa está em <code>benchmark/README.md</code>.</p>
+<p><b>Volume:</b> experimento A com 100, 500 e 1000 respostas e 8 clientes ao mesmo tempo. Experimento B com 200 respostas e 1, 2, 4, 8 e 16 clientes ao mesmo tempo.</p>
+<p><b>Repetições:</b> cada configuração rodou 6 vezes. A primeira foi descartada como aquecimento e calculamos média e desvio padrão das outras 5.</p>
+<p><b>Ambiente:</b> Intel Core Ultra 5 125H, 15,4 GB de RAM, Windows 11, Docker 29.7.2 (Docker Desktop sobre WSL2, 18 CPUs e 7,5 GB para os containers), MySQL 8.4, RabbitMQ 4, Java 21.</p>
+<p><b>Resultados:</b></p>
+<table>
+  <tr><th colspan="6">Experimento A: volume (8 clientes)</th></tr>
+  <tr><th>Respostas</th><th>t_api (s)</th><th>t_outbox (s)</th><th>t_total (s)</th><th>Vazão da API (resp/s)</th><th>Vazão fim a fim (resp/s)</th></tr>
+  <tr><td class="n">100</td><td class="n">1,81 ± 0,37</td><td class="n">7,81 ± 0,15</td><td class="n">8,43 ± 0,18</td><td class="n">56,9 ± 9,9</td><td class="n">11,9 ± 0,3</td></tr>
+  <tr><td class="n">500</td><td class="n">6,70 ± 0,57</td><td class="n">31,78 ± 1,06</td><td class="n">32,15 ± 0,99</td><td class="n">75,1 ± 7,0</td><td class="n">15,6 ± 0,5</td></tr>
+  <tr><td class="n">1000</td><td class="n">13,44 ± 1,60</td><td class="n">62,89 ± 1,12</td><td class="n">63,40 ± 1,26</td><td class="n">75,2 ± 7,9</td><td class="n">15,8 ± 0,3</td></tr>
+</table>
+<table>
+  <tr><th colspan="5">Experimento B: concorrência na API (200 respostas)</th></tr>
+  <tr><th>Clientes</th><th>Vazão da API (resp/s)</th><th>Latência p50 (ms)</th><th>Latência p95 (ms)</th><th>t_total (s)</th></tr>
+  <tr><td class="n">1</td><td class="n">18,2 ± 1,2</td><td class="n">51,0 ± 3,4</td><td class="n">81,5 ± 10,0</td><td class="n">15,17 ± 0,76</td></tr>
+  <tr><td class="n">2</td><td class="n">37,5 ± 3,1</td><td class="n">50,1 ± 4,0</td><td class="n">76,3 ± 12,2</td><td class="n">14,35 ± 0,60</td></tr>
+  <tr><td class="n">4</td><td class="n">55,9 ± 18,7</td><td class="n">71,4 ± 28,5</td><td class="n">142,5 ± 67,4</td><td class="n">14,43 ± 1,39</td></tr>
+  <tr><td class="n">8</td><td class="n">63,3 ± 19,4</td><td class="n">121,0 ± 37,5</td><td class="n">219,7 ± 119,3</td><td class="n">14,91 ± 1,10</td></tr>
+  <tr><td class="n">16</td><td class="n">71,7 ± 10,7</td><td class="n">216,4 ± 38,3</td><td class="n">312,8 ± 66,6</td><td class="n">13,24 ± 0,86</td></tr>
+</table>
+<p class="nota">Uso de CPU durante o experimento A (100% = 1 núcleo): microsserviço 6 entre 48% e 63%, MySQL do 6 entre 33% e 55%, microsserviço 5 e o MySQL dele abaixo de 22%. O RabbitMQ ficou em uns 140% com ou sem carga.</p>
+<p><b>Interpretação:</b></p>
+<ul>
+  <li><b>O gargalo é o worker da outbox do microsserviço 6.</b> A API aceita uns 75 resp/s, mas só uns 16 resp/s chegam no microsserviço 5, com qualquer volume. Com 1000 respostas, 80% do tempo total é a API já parada esperando a outbox. Isso vem de decisões do projeto: a outbox publica no máximo 50 eventos e espera 2 s antes do próximo lote, e publica um evento por vez numa thread só, esperando a confirmação do RabbitMQ e abrindo uma conexão nova no banco para marcar cada um como PUBLICADO. São uns 3,1 s por lote de 50 (2 s de espera e 1,1 s publicando), ou seja, no máximo uns 16 eventos por segundo, que é exatamente o que medimos.</li>
+  <li><b>O microsserviço 5 e o RabbitMQ não seguram nada.</b> O 5 grava a última resposta uns 0,5 s depois de a outbox terminar, porque ele lê até 100 mensagens por segundo. O RabbitMQ gasta a mesma CPU parado ou com carga.</li>
+  <li><b>Não é falta de CPU.</b> Nenhum container passou de 65% de um núcleo, com 18 disponíveis. O tempo vai em esperas fixas e em ida e volta com o banco e o broker. Por isso aqui mais threads não resolvem, ao contrário do trecho paralelo do login, onde o trabalho é de CPU.</li>
+  <li><b>Na API a vazão para de crescer perto de 4 clientes.</b> De 1 pra 2 clientes a vazão dobra e a latência não muda. A partir de 4, o pool fixo de 4 threads da API e o banco passam a limitar: a vazão quase não sobe e a latência dobra a cada passo, porque as requisições ficam na fila. Cada requisição custa uns 50 ms mesmo sozinha, porque abre 3 conexões novas com o MySQL (o projeto não usa pool de conexões) e trava a atividade com <code>SELECT ... FOR UPDATE</code>.</li>
+  <li><b>Acelerar a API não muda o tempo total.</b> No experimento B o <code>t_total</code> fica entre 13 e 15 s com qualquer número de clientes. O que melhoraria o resultado é publicar o lote inteiro com uma confirmação só, reaproveitar a conexão com o banco e não esperar 2 s quando ainda há evento pendente. Esse atraso é o preço consciente da outbox: a resposta é aceita na hora, não se perde nem com o RabbitMQ fora e chega no monitor alguns segundos depois.</li>
+</ul>
+
+<h2>Consistência</h2>
+<p>Dentro de cada serviço a consistência é forte. O que é do serviço (salas, processos, monitores, inscrições, respostas, ranking) é gravado em transação no MySQL, com UNIQUE e <code>SELECT ... FOR UPDATE</code>. No microsserviço 2 a sala, as matrículas e os eventos entram na mesma transação (ou entra tudo ou nada), e a edição de sala usa trava otimista: cada sala tem uma versão e o UPDATE só vale se ninguém alterou antes, senão aparece "Conflito: a sala foi alterada por outra sessão".</p>
+<p>Entre os serviços a consistência é eventual, porque as cópias (professores, alunos, salas, inscrições) são atualizadas pelos eventos e podem demorar alguns segundos. O benchmark mostra quanto: sem fila, uma resposta chega no monitor em até uns 3 s (um ciclo da outbox). Com 1000 respostas de uma vez, a última chega uns 50 s depois de a API ter aceitado.</p>
+<p>Escolhemos assim porque o limite de vagas, o ranking e a regra de uma resposta por aluno não podem dar errado nunca, mas uma cópia demorar um pouco pra chegar em outro serviço não atrapalha ninguém. Se a inscrição ainda não chegou no microsserviço 3, por exemplo, o professor só tenta de novo.</p>
+<p><b>Cenário testado:</b> um processo com 1 vaga e dois alunos inscritos (Bruno e Caio). Dois terminais do mesmo professor tentam aceitar um monitor ao mesmo tempo (opção 5 do microsserviço 3). A aceitação trava a linha do processo com <code>SELECT ... FOR UPDATE</code>, então a segunda espera a primeira terminar e já vê a vaga ocupada.</p>
+<p><b>Resultado:</b> um aluno foi aceito e o outro terminal recebeu "Vagas esgotadas: 1 de 1 já preenchidas.". Ficou 1 monitor no banco e um único evento <code>monitor.designado</code> na outbox. Rodando 3 vezes o resultado foi sempre esse, só mudava quem chegava primeiro.</p>
+<p>O mesmo acontece nas inscrições do microsserviço 4: nos testes, 10 tentativas ao mesmo tempo do mesmo aluno deram 1 inscrição confirmada e 9 bloqueadas, e 8 alunos disputando 2 vagas deram 2 confirmados e 6 recusados. No microsserviço 6, cinco respostas do mesmo aluno ao mesmo tempo voltam uma vez 202 e quatro vezes 409, e fica uma linha só.</p>
+
+<h2>Teste de falha</h2>
+<p>Paramos o RabbitMQ (<code>docker compose stop rabbitmq</code>) e criamos uma sala no microsserviço 2. Depois religamos (<code>docker compose start rabbitmq</code>) e fomos olhando a tabela <code>eventos_outbox</code> do banco de salas.</p>
+<ul>
+  <li>Com o RabbitMQ parado: os eventos 1 e 2 estavam PUBLICADO e o evento 3, da sala nova, ficou PENDENTE com 0 tentativas.</li>
+  <li>Logo depois de religar: o evento 3 ainda estava PENDENTE, porque o RabbitMQ demora uns segundos pra voltar a aceitar conexão.</li>
+  <li>Alguns segundos depois: o evento 3 ficou PUBLICADO, com 1 tentativa.</li>
+</ul>
+<p>A sala foi criada normalmente mesmo com o RabbitMQ fora, e o evento ficou guardado até ele voltar. No final foram 3 eventos criados, 3 publicados e nenhum perdido. No log do microsserviço 2 aparece INDISPONÍVEL enquanto o RabbitMQ está fora e "RabbitMQ voltou: publicação dos eventos pendentes retomada." quando ele volta.</p>
+<p>Repetimos o mesmo teste no caminho das respostas (microsserviço 6 para o 5) e guardamos a saída completa em <code>docs/falha.txt</code>. Com o RabbitMQ parado, três alunos mandaram resposta: a API respondeu 202 pros três, os eventos ficaram PENDENTE e o microsserviço 5 não tinha nenhuma resposta. Uns 12 s depois de religar o broker os três estavam PUBLICADO, com 1 tentativa, e as três respostas estavam no banco do 5.</p>
+<p><b>Logs</b> (trecho do <code>falha.txt</code>):</p>
+<pre>== Teste de falha: RabbitMQ fora do ar durante o envio de respostas (MS6 -&gt; MS5)
+== 2026-11-30 04:29:12 UTC
+
+[04:29:12] $ docker compose stop rabbitmq
+ Container ajudanois-bench-rabbitmq-1 Stopped 
+[04:29:17] POST /alunos/1/atividades/1/respostas -&gt; HTTP 202
+[04:29:17] POST /alunos/2/atividades/1/respostas -&gt; HTTP 202
+[04:29:17] POST /alunos/3/atividades/1/respostas -&gt; HTTP 202
+
+[04:29:23] Outbox do MS6 com o RabbitMQ parado:
++----+------------------+----------+------------+-------------+
+| id | routing_key      | status   | tentativas | ultimo_erro |
++----+------------------+----------+------------+-------------+
+|  1 | resposta.enviada | PENDENTE |          0 |             |
+|  2 | resposta.enviada | PENDENTE |          0 |             |
+|  3 | resposta.enviada | PENDENTE |          0 |             |
++----+------------------+----------+------------+-------------+
+[04:29:24] Respostas no MS5: 0
+
+[04:29:25] $ docker compose start rabbitmq
+ Container ajudanois-bench-rabbitmq-1 Started 
+[04:29:37] Outbox do MS6 depois de religar:
++----+------------------+-----------+------------+-------------+
+| id | routing_key      | status    | tentativas | ultimo_erro |
++----+------------------+-----------+------------+-------------+
+|  1 | resposta.enviada | PUBLICADO |          1 |             |
+|  2 | resposta.enviada | PUBLICADO |          1 |             |
+|  3 | resposta.enviada | PUBLICADO |          1 |             |
++----+------------------+-----------+------------+-------------+
+[04:29:41] Respostas no MS5:
++--------------------------------------+----------+--------------+
+| resposta_id                          | aluno_id | atividade_id |
++--------------------------------------+----------+--------------+
+| 73d1c5d8-c67c-4a7c-bd3f-767bec10b74b |        1 |            1 |
+| 2a74a296-020f-4503-8a11-7d036d3724fc |        2 |            1 |
+| 7bb95e93-6bc3-4919-911f-e822a8e68f08 |        3 |            1 |
++--------------------------------------+----------+--------------+
+
+== Log do MS6 (container aluno) no período
+Recepção indisponível; nova tentativa em 2s: Connect timed out
+Publicação indisponível; outbox preservada: Connect timed out
+Recepção indisponível; nova tentativa em 2s: Connection refused (connect failed)
+(...)
+Resposta publicada: 73d1c5d8-c67c-4a7c-bd3f-767bec10b74b
+Resposta publicada: 2a74a296-020f-4503-8a11-7d036d3724fc
+Resposta publicada: 7bb95e93-6bc3-4919-911f-e822a8e68f08</pre>
+
+<h2>O que mudou nesta etapa</h2>
+<ul>
+  <li><b>PR #21:</b> a sala passou a ser criada já com os alunos, numa transação só, publicando <code>sala.criada</code> e um <code>matricula.criada</code> por aluno.</li>
+  <li><b>PRs #20 e #25:</b> os builds Docker do coordenador e do monitor voltaram a funcionar e os schemas SQL do coordenador foram corrigidos. O PR #21 também tirou do <code>pom.xml</code> o módulo <code>cliente</code>, que tinha sido apagado.</li>
+  <li><b>PR #26:</b> o monitor parou de publicar <code>atividade.finalizada</code>, que não tinha consumidor e travava a outbox dele.</li>
+  <li><b>PR #27:</b> o processamento em lote do login passou a ser paralelo (item 3).</li>
+  <li><b>Benchmark:</b> o script <code>benchmark/benchmark.py</code>, a pilha isolada e os resultados em <code>benchmark/</code> (item 4).</li>
+</ul>
+
+</body>
+</html>

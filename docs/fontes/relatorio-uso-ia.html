@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Relatório de uso de IA — AjudaNois</title>
+<style>
+  @page { size: A4; margin: 18mm 18mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #111; }
+  h1 { font-size: 20pt; margin: 0 0 2pt; }
+  .data { color: #555; margin-bottom: 10pt; }
+  h2 { font-size: 14pt; margin: 16pt 0 4pt; border-bottom: 1px solid #ccc; padding-bottom: 2pt; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 10pt 0 3pt; break-after: avoid; }
+  p { margin: 4pt 0; }
+  ul { margin: 3pt 0 3pt 16pt; padding: 0; }
+  li { margin: 2pt 0; }
+  code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f2f2f2; padding: 0 2px; }
+  table { border-collapse: collapse; margin: 6pt 0; width: 100%; font-size: 9.5pt; }
+  tr { break-inside: avoid; }
+  th, td { border: 1px solid #bbb; padding: 3pt 6pt; vertical-align: top; text-align: left; }
+  th { background: #eee; }
+  td:first-child { width: 34%; }
+  .prompt { font-style: italic; }
+  .parte { font-size: 16pt; margin: 18pt 0 4pt; color: #333; }
+</style>
+</head>
+<body>
+
+<h1>Relatório de uso de IA — AjudaNois</h1>
+<div class="data">Entrega 1: 29/11/2026 · Entrega 2: 30/11/2026</div>
+
+<div class="parte">Entrega 1</div>
+
+<h2>Para que a IA foi usada</h2>
+<p>A IA foi usada pra montar o modelo de bancos de dados por microsserviço e pra implementar o MS7 (login). Também ajudou com Git, documentação, testes e revisão de código.</p>
+<table>
+  <tr><th>Tema</th><th>O que a IA fez</th></tr>
+  <tr><td>Bancos de dados</td><td>Criou um modelo genérico em <code>database/_modelo</code> dividido em cópias, dono e mensageria. A partir dele montou 8 bancos MySQL, um por microsserviço, mais o <code>docker-compose.yml</code>, o script <code>testar-bancos.ps1</code>, o <code>README.md</code> e o <code>RODAR-DOCKER.md</code></td></tr>
+  <tr><td>Implementação do MS7 (login)</td><td>Criou o <code>login-service</code>: <code>POST /login</code> na porta 8087, consumo de criação e remoção de alunos e professores, senha com hash PBKDF2 e carga inicial do coordenador. Também fez o Dockerfile, o trecho do compose e as filas do RabbitMQ</td></tr>
+  <tr><td>Desenho do MS7</td><td>Antes de programar, listou o que precisava ser definido: de onde vêm as credenciais, o que o login devolve, como guardar a senha e quais eventos consumir</td></tr>
+  <tr><td>Ajuste no MS1</td><td>Incluiu <code>login</code> e <code>senha</code> nos eventos <code>aluno.criado</code> e <code>professor.criado</code>, mexendo só em <code>AlunoRepository</code> e <code>ProfessorRepository</code></td></tr>
+  <tr><td>Entendimento do projeto</td><td>Explicou a arquitetura que já existia (cliente, RabbitMQ e servidor) e comparou com os 6 requisitos da disciplina. Também explicou o que o MS6 consome da fila <code>aluno.respostas.eventos</code> e o que grava no banco</td></tr>
+  <tr><td>Testes</td><td>Escreveu 15 testes unitários pro MS7 e um passo a passo de 10 etapas pra testar o login pelo Postman e pelo painel do RabbitMQ</td></tr>
+  <tr><td>Transcrição de áudios</td><td>Transcreveu, na própria máquina, dois áudios do WhatsApp com a divisão de tarefas, usando o faster-whisper</td></tr>
+  <tr><td>Documentação</td><td>Escreveu 4 docs: Guia do Projeto, Padrões, Divisão de Atividades e Git e Pull Requests</td></tr>
+  <tr><td>Revisão de código</td><td>Revisou o PR #1 do Gabriel (MS4) e apontou dois problemas: uma mensagem com payload <code>null</code> que trava o consumidor e a remoção do job de build e testes do CI</td></tr>
+  <tr><td>Git e GitHub</td><td>Alinhou a <code>main</code> local depois que o histórico remoto foi reescrito e tirou a pasta <code>target/</code> do Git. Criou as branches <code>feat/vagner-database</code> e <code>feat/login</code>, separou o MS7 em 7 commits e abriu os PRs #2, #10 (MS6) e #11 (MS7)</td></tr>
+  <tr><td>Entidades</td><td>Adicionou <code>titulo</code>, <code>maxVagas</code> e <code>status</code> em <code>ProcessoSeletivo.java</code>, pro MS4 funcionar, e compilou o módulo num container com JDK 21</td></tr>
+  <tr><td>Docker</td><td>Fez o Docker Desktop voltar a subir, renomeando pastas com arquivos de socket antigos</td></tr>
+  <tr><td>Conceitos</td><td>Explicou outbox, dono e cópia, Database per Service, consistência eventual, salt, a diferença entre hash e criptografia e por que um token JWT não substitui um evento de login</td></tr>
+</table>
+
+<h2>Decisões humanas</h2>
+<p>A IA propôs, mas as decisões foram dos integrantes. Várias vezes eles corrigiram, cortaram ou limitaram o que a IA tinha feito.</p>
+<ul>
+  <li><b>Escopo:</b> o modelo geral de banco veio antes dos bancos prontos, e o MS8 (entrada na sala) ficou só com os dados, com a lógica descrita num doc. O MS7 seguiu as mesmas regras do MS6 e faz só o login, sem CRUD, porque o cadastro de usuários é do MS1.</li>
+  <li><b>Simplicidade:</b> saíram <code>criado_em</code>, <code>atualizado_em</code>, <code>ativo</code> e os índices dos bancos. No MS7 ficaram de fora o token entre serviços e o nome do usuário, só a referência e o tipo de acesso.</li>
+  <li><b>Entidades:</b> a tabela <code>submissoes</code>, que não existia nas entidades, saiu, e <code>correcoes</code> passou a seguir a entidade <code>Correcao</code>. No processo seletivo, a escolha foi mudar a entidade pra incluir <code>titulo</code>, <code>maxVagas</code> e <code>status</code>, que o MS4 usa.</li>
+  <li><b>Ranking:</b> o Vagner corrigiu a IA, que tinha tirado <code>acertos</code>, <code>total</code> e a hora de envio. Sem eles não dá pra saber quem terminou primeiro com tudo certo.</li>
+  <li><b>Senha:</b> no schema, a senha ficou numa coluna simples, sem colunas de hash e salt. Na implementação do MS7, o Matheus pediu hash com um algoritmo simples, e a IA guardou o hash do PBKDF2 nessa mesma coluna.</li>
+  <li><b>Mensageria e eventos:</b> todos os bancos usam a mesma outbox do MS4 do Gabriel. No MS7, o Matheus não aceitou os eventos novos <code>usuario.criado</code> e <code>usuario.removido</code> e ficou com os de aluno e professor que o MS1 já publica. Também não entrou evento de login, já que ninguém o consumiria.</li>
+  <li><b>Credenciais:</b> quando a IA sugeriu gerar credenciais de demonstração, o Matheus perguntou se o MS1 já recebia login e senha. Como recebia, mandou só incluir os dois na mensagem de criação.</li>
+  <li><b>Independência:</b> a configuração do RabbitMQ do MS7 foi refeita sem aproveitar nada do MS6.</li>
+  <li><b>Git e GitHub:</b> os commits seguiram as regras de mensagem e de tamanho combinadas (até 500 linhas cada). O PR #1 foi aprovado mesmo com os dois problemas, com comentário, e a IA enviou o review pela conta do Vagner, a pedido dele. Quando o push foi negado, ele escolheu usar um fork.</li>
+</ul>
+
+<h2>Erros e limitações da IA</h2>
+<p>A IA errou em alguns pontos, e todos foram corrigidos na própria conversa. A maioria só apareceu porque os integrantes conferiram o que ela fez.</p>
+<table>
+  <tr><th>Erro</th><th>Como foi resolvido</th></tr>
+  <tr><td>Criou <code>matriculas</code> antes de <code>salas</code>, tabela que ela referencia</td><td>Reescreveu o script na ordem certa</td></tr>
+  <tr><td>Ao enxugar os bancos, tirou <code>acertos</code>, <code>total</code> e a hora de envio, que o ranking usa</td><td>As colunas voltaram depois do aviso do Vagner</td></tr>
+  <tr><td>Colocou <code>submissoes</code> como tabela dono no MS5, mas o dado nasce no MS6</td><td>Reconheceu o erro, e a tabela saiu</td></tr>
+  <tr><td>Escreveu 12 linhas no README sem ter sido pedido</td><td>Removidas a pedido do Matheus, antes do commit</td></tr>
+  <tr><td>Copiou o <code>definitions.json</code> da branch do MS6 e reformatou blocos sem necessidade, chegando a 367 linhas</td><td>Refeito só com a configuração do login (107 linhas), corrigindo o próprio commit</td></tr>
+  <tr><td>Explicou de forma ambígua onde a senha ficaria guardada, se no MS1 ou no MS7</td><td>Reconheceu a ambiguidade e esclareceu que o MS7 guarda o hash</td></tr>
+  <tr><td>Ao apagar comentários, levou junto os rótulos dos blocos do modelo</td><td>Recolocou os rótulos</td></tr>
+  <tr><td>Os testes deixaram 25 volumes vazios no Docker</td><td>Corrigiu o script. A limpeza dos antigos ficou com o Vagner, porque a proteção de comandos destrutivos bloqueou</td></tr>
+  <tr><td>Uma troca de texto nos docs deixou frases inteiras em fonte de código</td><td>Reescreveu os trechos</td></tr>
+  <tr><td>No passo a passo de teste, chamou de <code>algoritmo</code> o começo da senha na consulta, o que pareceu uma coluna nova</td><td>Explicou que era só o nome do resultado da consulta</td></tr>
+  <tr><td>A transcrição trocou termos, como "rebtmq" no lugar de RabbitMQ</td><td>O sentido ficou claro e foi interpretado na hora</td></tr>
+</table>
+<p>Além dos erros, ficaram registrados limites do ambiente e do desenho:</p>
+<ul>
+  <li>a IA não ouve áudio direto, então precisou instalar uma ferramenta de transcrição;</li>
+  <li>sem Maven nem Java numa das máquinas, não rodou os testes do PR #1. Na outra, o build completo travou em módulos que já estavam quebrados, e o ajuste do MS1 foi testado com um banco simulado;</li>
+  <li>sem permissão de escrita no repositório, não conseguiu fazer o merge do PR #1 nem o push direto;</li>
+  <li>o uso bateu o limite de 5 horas no fim de uma das conversas;</li>
+  <li>sem token, a resposta do login não prova quem é o usuário nas chamadas seguintes aos outros serviços;</li>
+  <li>a senha original continua no MS1 e nas mensagens de criação, e o hash só protege a cópia do MS7.</li>
+</ul>
+
+<h2>Como os resultados foram conferidos</h2>
+<p>Nada foi aceito só porque a IA disse que estava certo: os bancos e o MS7 foram testados no Docker, e os integrantes revisaram o que mudou.</p>
+<ul>
+  <li><b>Testes automáticos:</b> o <code>testar-bancos.ps1</code> sobe os 8 bancos e confere se cada um fica saudável, tem as tabelas certas e só é visto pelo usuário do próprio serviço. Os 15 testes unitários do MS7 cobrem criação sem duplicar, hash da senha, remoção, rollback, ACK/NACK, reconexão e respostas HTTP. Todos passaram.</li>
+  <li><b>Ambientes limpos:</b> cada <code>.sql</code> foi rodado num MySQL temporário a cada mudança. O MS7 rodou em containers temporários e num RabbitMQ novo só com a configuração do login, onde apareceram apenas as duas filas dele e só os 4 eventos previstos foram roteados.</li>
+  <li><b>Regras no banco:</b> matrícula em sala que não existe, matrícula repetida e duas correções na mesma posição são recusadas.</li>
+  <li><b>Ranking:</b> numa simulação com 3 alunos chegando fora da ordem de envio, o pódio seguiu quem terminou primeiro, e quem errou ficou fora.</li>
+  <li><b>Falhas:</b> no MS7, a remoção fez o login voltar 401 e uma reentrega manteve o mesmo hash. Um evento inválido foi pra fila de erros, e uma mensagem parada foi processada depois de reiniciar o broker.</li>
+  <li><b>Contratos:</b> todo atributo das entidades tem uma coluna em algum banco, e todo evento publicado tem quem consuma. Os eventos de criação do MS1 foram conferidos com um banco simulado e levam id, nome, login e senha, na mesma transação do cadastro.</li>
+  <li><b>Código e commits:</b> a entidade alterada foi compilada num container com JDK 21. Um script conferiu que cada commit do MS7 tinha até 500 linhas e que o README e os schemas continuaram intactos.</li>
+  <li><b>Revisão do grupo:</b> o README pede que cada banco seja revisto pelo responsável daquele microsserviço. O passo a passo de 10 etapas permite refazer o fluxo do login pelo Postman e pelo painel do RabbitMQ.</li>
+</ul>
+
+<div class="parte">Entrega 2</div>
+<p>Na Entrega 2 a IA foi usada em três conversas: uma do Vagner para revisar e testar o projeto (Claude Code), outra do Vagner para o benchmark (Claude Code, aberta a partir da primeira) e uma terceira, do grupo, que auditou os requisitos e implementou o paralelismo do login.</p>
+
+<h2>Para que a IA foi usada</h2>
+<table>
+  <tr><th>Tema</th><th>O que a IA fez</th></tr>
+  <tr><td>Conferência dos requisitos</td><td>Comparou a <code>main</code> com os 6 requisitos da Entrega 2 e testou o sistema inteiro numa cópia isolada: <code>mvn -B test</code> nos 9 módulos (102 testes, 0 falhas), build das 7 imagens, 15 containers e o fluxo MS1 → MS7 → MS2 → MS3 → MS4 → MS5 → MS6. Apontou que faltavam os itens 3 e 4</td></tr>
+  <tr><td>Sala com alunos (MS2)</td><td>Fez a criação de sala já com os alunos matriculados, numa transação só, publicando <code>sala.criada</code> e um <code>matricula.criada</code> por aluno (PR #21). Também tirou do <code>pom.xml</code> o módulo <code>cliente</code>, que tinha sido apagado e quebrava o build</td></tr>
+  <tr><td>Revisão do PR #20 (Carioca)</td><td>Viu que as correções estavam certas, mas que o PR partia de um <code>dev</code> desatualizado e daria 2 conflitos com a <code>main</code>. Levou o commit dele para uma branch a partir da <code>main</code>, resolveu os conflitos e testou o build (PR #24). As correções acabaram entrando na <code>main</code> pelo PR #25 (<code>dev</code> → <code>main</code>)</td></tr>
+  <tr><td>Bug do MS5</td><td>Achou no teste ao vivo que <code>atividade.finalizada</code> não tinha fila de destino e travava a outbox do monitor. Corrigiu removendo o evento e documentou no README (PR #26)</td></tr>
+  <tr><td>Busca do benchmark</td><td>Procurou o <code>benchmark-respostas.sh</code> citado no relatório em todas as branches, nos 25 PRs, no histórico de commits e nos 2 forks. Não existia</td></tr>
+  <tr><td>Auditoria (outra conversa)</td><td>Montou uma matriz de prontidão por requisito, com bugs e um checklist. Apontou também a diferença de significado de <code>max_vagas</code> entre MS3 e MS4, o MS5 sem worker em segundo plano e o banco <code>db-matricula</code> sem serviço</td></tr>
+  <tr><td>Paralelismo (item 3, outra conversa)</td><td>Implementou o <code>ProcessadorLote</code> no MS7: o lote de até 50 eventos é dividido por usuário e processado com N threads, e o ACK continua na thread do canal. Escreveu o <code>BenchmarkParalelismo</code> e os testes (26 no login, todos passando) e publicou a branch do PR #27</td></tr>
+  <tr><td>Benchmark (item 4)</td><td>Escreveu <code>benchmark/benchmark.py</code> e uma pilha Docker isolada, rodou 6 repetições por configuração, gerou as tabelas e escreveu a interpretação do gargalo em <code>benchmark/README.md</code></td></tr>
+  <tr><td>Teste de falha</td><td>Repetiu a queda do RabbitMQ no caminho MS6 → MS5 e salvou a saída real em <code>docs/falha.txt</code>, que o relatório pedia e não existia</td></tr>
+  <tr><td>Relatórios</td><td>Preencheu os itens 3 e 4 e o log do teste de falha no Relatório da Parte 2 e escreveu esta parte do relatório de IA</td></tr>
+</table>
+
+<h2>Prompts relevantes</h2>
+<table>
+  <tr><th>Prompt</th><th>O que gerou</th></tr>
+  <tr><td class="prompt">"de acordo com a Branch main, o que certo e o que falta" (com o enunciado da Entrega 2 colado)</td><td>Primeira comparação entre a <code>main</code> e os 6 requisitos</td></tr>
+  <tr><td class="prompt">"bota no microserviço pra criar uma sala, tem que botar os alunos juntos"</td><td>Sala criada já com os alunos (PR #21)</td></tr>
+  <tr><td class="prompt">"já fiz, ve o pr de carioca se ta errado"</td><td>Revisão do PR #20 e a branch sem conflitos com a <code>main</code></td></tr>
+  <tr><td class="prompt">"testa o projeto todo e ve os requisitos se tao ok"</td><td>Teste completo, tabela de requisitos e o bug do MS5</td></tr>
+  <tr><td class="prompt">"vê aí nas PR ou no pool se não tem nenhum benchmark no repositório, que eu acredito que foi feito"</td><td>Busca em branches, PRs, commits e forks: o script não existia</td></tr>
+  <tr><td class="prompt">"corrige MS5 bug (serious): finalizing an activity writes atividade.finalizada to the outbox, but no queue is bound to it [...]"</td><td>Remoção do evento (PR #26)</td></tr>
+  <tr><td class="prompt">"Agora ver qual possível benchmark de ser realizado."</td><td>Proposta de usar o hash PBKDF2 do MS7 para os itens 3 e 4, com uma medição prévia de 64 hashes (1 thread: 14,04 s; 8 threads: 2,64 s)</td></tr>
+  <tr><td class="prompt">"implemente somente paralelismo" e "publique as alterações" (outra conversa)</td><td>Paralelismo no MS7 e a branch do PR #27</td></tr>
+  <tr><td class="prompt">"Faz só o benchmark, não o paralelismo."</td><td>A IA parou de mexer no login e ficou só com o item 4</td></tr>
+  <tr><td class="prompt">"eu quero saber pq tem que ser com login, pq não é relacionado a outra coisa tipo responder atividade ou sla"</td><td>Explicação de por que o login era o único cálculo pesado e de que, para o item 4, o fluxo de respostas serve e mostra outro gargalo</td></tr>
+  <tr><td class="prompt">"responde isso aqui 4) Avaliação de desempenho: [...]"</td><td>Benchmark do fluxo MS6 → RabbitMQ → MS5</td></tr>
+  <tr><td class="prompt">"Dá pra ser mais rápido, tem que ser 20 a 30 minutos."</td><td>Experimento B reduzido de 500 para 200 respostas, a rodada caiu para uns 15 minutos</td></tr>
+  <tr><td class="prompt">"quando tu acabar o benchmark, tu refaça os relatórios com os valores dela e o que tu alterou nos teus últimos merges na main"</td><td>Esta versão dos dois relatórios</td></tr>
+</table>
+
+<h2>Sugestões aceitas e rejeitadas</h2>
+<table>
+  <tr><th>Sugestão da IA</th><th>Decisão e justificativa</th></tr>
+  <tr><td>Fazer o benchmark no MS7 (criação de contas com PBKDF2), cobrindo os itens 3 e 4 de uma vez</td><td><b>Rejeitada para o item 4.</b> O Vagner perguntou por que tinha que ser o login e pediu algo ligado ao uso do sistema, como responder atividade. O benchmark passou a medir o fluxo de respostas, que é o principal do aluno. A sugestão valeu para o item 3, feito na outra conversa</td></tr>
+  <tr><td>Benchmark do login pela API (<code>POST /login</code>), sem mudar código</td><td><b>Não escolhida.</b> Ficou o fluxo de respostas</td></tr>
+  <tr><td>Rodada completa de uns 20 a 30 minutos (experimento B com 500 respostas)</td><td><b>Rejeitada.</b> O Vagner pediu algo mais rápido. O experimento B mede a API, não precisa de volume grande: caiu para 200 respostas, mantendo as 6 repetições e os volumes do experimento A</td></tr>
+  <tr><td>Bug do MS5: criar uma fila para <code>atividade.finalizada</code> ou parar de publicar o evento</td><td><b>Aceita a remoção.</b> Nenhum serviço precisa do evento (o resultado já vai nos <code>correcao.realizada</code>), e uma fila nova faria o MS6 mandar a mensagem para a fila de erros</td></tr>
+  <tr><td>Paralelizar a correção em lote no MS5 ou o lote do login (auditoria)</td><td><b>Aceito o login.</b> É o único cálculo pesado de verdade (PBKDF2), e a ordem por usuário pôde ser mantida dividindo o lote por chave</td></tr>
+  <tr><td>Corrigir também o <code>max_vagas</code> entre MS3 e MS4, rodar o MS5 em segundo plano e remover o <code>db-matricula</code> (auditoria)</td><td><b>Adiadas.</b> O pedido foi só o paralelismo e o benchmark. Ficaram como pendência do grupo</td></tr>
+  <tr><td>Levar o PR #20 do Carioca para uma branch a partir da <code>main</code> (PR #24)</td><td><b>Substituída.</b> O grupo levou as correções pela sincronização <code>dev</code> → <code>main</code> (PRs #23 e #25)</td></tr>
+</table>
+
+<h2>Erros e limitações da IA</h2>
+<table>
+  <tr><th>Erro ou limitação</th><th>Como foi resolvido</th></tr>
+  <tr><td>O relatório citava um <code>benchmark-respostas.sh</code> com metodologia pronta, mas o script nunca existiu. A seção foi escrita como modelo antes de qualquer medição</td><td>A IA procurou em todo o repositório, confirmou que não existia, e o benchmark foi feito do zero</td></tr>
+  <tr><td>A conversa do benchmark começou implementando o paralelismo, como estava no pedido original</td><td>O Vagner corrigiu ("Faz só o benchmark"), e nada do login foi alterado nela</td></tr>
+  <tr><td>A primeira rodada completa foi interrompida para reduzir o experimento B</td><td>O script foi ajustado e a rodada refeita do começo, sem misturar resultados</td></tr>
+  <tr><td>O RabbitMQ aparecia com uns 140% de CPU, o que podia ser lido como gargalo</td><td>A IA acrescentou uma medição com a pilha ociosa: o valor é igual sem carga (espera ativa do Erlang)</td></tr>
+  <tr><td>Os cliques no navegador para abrir o PR #24 não funcionaram com o painel escondido</td><td>O Vagner abriu o painel e o PR foi criado</td></tr>
+  <tr><td>A resolução dos tempos da outbox e do MS5 é de uns 0,3 s, porque cada consulta ao banco passa por <code>docker exec</code></td><td>Está registrado na metodologia. Os tempos medidos (8 a 63 s) são bem maiores que esse erro</td></tr>
+  <tr><td>O MS5 roda como terminal interativo, sem worker em segundo plano</td><td>No benchmark ele sobe com o terminal aberto e parado, para que a mensageria funcione</td></tr>
+</table>
+
+<h2>Como os resultados foram conferidos</h2>
+<ul>
+  <li><b>Pilha isolada:</b> o benchmark e o teste de falha rodam num projeto Docker separado (<code>ajudanois-bench</code>), sem portas fixas e sem volumes nomeados, e são derrubados no fim. Os containers e dados do grupo não foram tocados.</li>
+  <li><b>Repetição:</b> 6 execuções por configuração, primeira descartada, média e desvio padrão das outras 5. Os dados brutos estão em <code>benchmark/resultados/</code>.</li>
+  <li><b>Conta de verificação:</b> o teto da outbox calculado a partir do código (50 eventos a cada uns 3,1 s, cerca de 16 por segundo) bate com a vazão medida (15,8 resp/s com 1000 respostas).</li>
+  <li><b>Paralelismo:</b> o <code>BenchmarkParalelismo</code> do PR #27 foi rodado de novo no mesmo ambiente do benchmark, para que os números do item 3 e do item 4 venham da mesma máquina.</li>
+  <li><b>Teste de falha:</b> o <code>docs/falha.txt</code> é a saída real do teste, com o estado da outbox antes e depois e o log do MS6.</li>
+  <li><b>Testes:</b> <code>mvn -B test</code> passou nos 9 módulos (102 testes) antes do paralelismo, e os 26 testes do login passaram depois dele.</li>
+</ul>
+
+</body>
+</html>
