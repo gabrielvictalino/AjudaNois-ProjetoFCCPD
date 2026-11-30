@@ -5,22 +5,22 @@
 CREATE TABLE IF NOT EXISTS coordenadores (
     id    INT AUTO_INCREMENT PRIMARY KEY,
     nome  VARCHAR(150) NOT NULL,
-    login VARCHAR(100) NOT NULL UNIQUE
-    senha VARCHAR(100) NOT NULL 
+    login VARCHAR(100) NOT NULL UNIQUE,
+    senha VARCHAR(100) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS professores (
     id    INT AUTO_INCREMENT PRIMARY KEY,
     nome  VARCHAR(150) NOT NULL,
     login VARCHAR(100) NOT NULL UNIQUE,
-    senha VARCHAR(100) NOT NULL ,
+    senha VARCHAR(100) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS alunos (
     id    INT AUTO_INCREMENT PRIMARY KEY,
     nome  VARCHAR(150) NOT NULL,
-    login VARCHAR(100) NOT NULL UNIQUE
-    senha VARCHAR(100) NOT NULL,
+    login VARCHAR(100) NOT NULL UNIQUE,
+    senha VARCHAR(100) NOT NULL
 );
 
 -- ---------------------------------------------------------------------
