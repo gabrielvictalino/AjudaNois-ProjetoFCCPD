@@ -20,6 +20,7 @@
         <module>login-service</module>
         <module>resposta-atividade-service</module>
         <module>processo-seletivo-service</module>
+        <module>inscricao-processo-seletivo-service</module>
     </modules>
 
     <properties>

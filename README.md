@@ -15,6 +15,7 @@ Projeto multi-módulo em **Java 21 + Maven**, utilizando **RabbitMQ**, **MySQL**
 - `rabbitmq/` — Exchanges, filas, bindings e filas de erros versionados.
 - `docker-compose.yml` — Orquestração local dos serviços e bancos.
 - `processo-seletivo-service/` — MS3: professor publica processo seletivo e aceita alunos como monitores. [Documentação](docs/ms3-processo-seletivo.md).
+- `inscricao-processo-seletivo-service/` — MS4: aluno consulta processos seletivos abertos e realiza/cancela inscrição com consistência forte e Transactional Outbox. [Documentação](docs/ms4-inscricao-processo-seletivo.md).
 
 ## Executar o MS6
 

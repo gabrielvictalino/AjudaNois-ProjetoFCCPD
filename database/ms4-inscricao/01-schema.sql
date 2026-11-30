@@ -5,22 +5,24 @@
 CREATE TABLE IF NOT EXISTS alunos (
     id INT PRIMARY KEY,
     nome VARCHAR(150) NOT NULL,
-    login VARCHAR(100) NOT NULL UNIQUE,
+    login VARCHAR(100) NULL,
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
     atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS salas (
     id INT PRIMARY KEY,
     nome VARCHAR(150) NOT NULL,
-    professor_id INT NOT NULL,
-    professor_nome VARCHAR(150) NOT NULL,
+    professor_id INT NOT NULL DEFAULT 0,
+    professor_nome VARCHAR(150) NOT NULL DEFAULT 'Professor não informado',
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
     atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS processos_seletivos (
     id INT PRIMARY KEY,
     sala_id INT NOT NULL,
-    professor_id INT NOT NULL,
+    professor_id INT NOT NULL DEFAULT 0,
     titulo VARCHAR(200) NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'ABERTO',
     max_vagas INT NOT NULL DEFAULT 0,
@@ -48,6 +50,12 @@ CREATE TABLE IF NOT EXISTS inscricoes (
 -- ---------------------------------------------------------------------
 -- 3. MENSAGERIA
 -- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS eventos_recebidos (
+    message_id VARCHAR(191) PRIMARY KEY,
+    routing_key VARCHAR(120) NOT NULL,
+    recebido_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE IF NOT EXISTS eventos_outbox (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
