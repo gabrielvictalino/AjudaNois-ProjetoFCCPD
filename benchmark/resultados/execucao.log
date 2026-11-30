@@ -1,0 +1,95 @@
+Subindo pilha isolada...
+Teste de fumaça (1 envio de ponta a ponta)...
+Medindo CPU com a pilha ociosa (20 s)...
+Experimento A: volume
+  N=  100 C=  8 rep 1: api=4.64s outbox=10.37s total=11.32s (aquecimento, descartada)
+  N=  100 C=  8 rep 2: api=2.43s outbox=7.57s total=8.15s
+  N=  100 C=  8 rep 3: api=1.53s outbox=7.85s total=8.45s
+  N=  100 C=  8 rep 4: api=1.65s outbox=7.94s total=8.59s
+  N=  100 C=  8 rep 5: api=1.57s outbox=7.80s total=8.37s
+  N=  100 C=  8 rep 6: api=1.87s outbox=7.90s total=8.59s
+  N=  500 C=  8 rep 1: api=12.03s outbox=36.03s total=36.61s (aquecimento, descartada)
+  N=  500 C=  8 rep 2: api=7.08s outbox=32.98s total=32.98s
+  N=  500 C=  8 rep 3: api=7.22s outbox=31.80s total=32.45s
+  N=  500 C=  8 rep 4: api=6.59s outbox=32.45s total=33.05s
+  N=  500 C=  8 rep 5: api=6.84s outbox=31.50s total=31.50s
+  N=  500 C=  8 rep 6: api=5.77s outbox=30.19s total=30.77s
+  N= 1000 C=  8 rep 1: api=17.65s outbox=66.23s total=66.81s (aquecimento, descartada)
+  N= 1000 C=  8 rep 2: api=12.36s outbox=61.95s total=61.95s
+  N= 1000 C=  8 rep 3: api=16.24s outbox=64.74s total=65.32s
+  N= 1000 C=  8 rep 4: api=12.51s outbox=62.12s total=62.84s
+  N= 1000 C=  8 rep 5: api=12.82s outbox=62.56s total=63.12s
+  N= 1000 C=  8 rep 6: api=13.27s outbox=63.09s total=63.76s
+Experimento B: concorrência na API
+  N=  200 C=  1 rep 1: api=14.30s outbox=19.54s total=20.10s (aquecimento, descartada)
+  N=  200 C=  1 rep 2: api=10.68s outbox=14.09s total=14.86s
+  N=  200 C=  1 rep 3: api=10.83s outbox=14.06s total=14.62s
+  N=  200 C=  1 rep 4: api=10.34s outbox=13.98s total=14.57s
+  N=  200 C=  1 rep 5: api=10.88s outbox=14.69s total=15.40s
+  N=  200 C=  1 rep 6: api=12.36s outbox=15.83s total=16.39s
+  N=  200 C=  2 rep 1: api=7.12s outbox=15.42s total=16.00s (aquecimento, descartada)
+  N=  200 C=  2 rep 2: api=5.88s outbox=14.01s total=14.01s
+  N=  200 C=  2 rep 3: api=4.88s outbox=12.69s total=13.50s
+  N=  200 C=  2 rep 4: api=5.71s outbox=14.34s total=15.00s
+  N=  200 C=  2 rep 5: api=4.98s outbox=14.11s total=14.72s
+  N=  200 C=  2 rep 6: api=5.38s outbox=13.97s total=14.53s
+  N=  200 C=  4 rep 1: api=3.86s outbox=13.75s total=14.46s (aquecimento, descartada)
+  N=  200 C=  4 rep 2: api=4.01s outbox=13.14s total=13.73s
+  N=  200 C=  4 rep 3: api=2.60s outbox=13.26s total=13.99s
+  N=  200 C=  4 rep 4: api=2.86s outbox=12.53s total=13.14s
+  N=  200 C=  4 rep 5: api=3.71s outbox=13.93s total=14.54s
+  N=  200 C=  4 rep 6: api=6.88s outbox=16.20s total=16.76s
+  N=  200 C=  8 rep 1: api=3.54s outbox=15.19s total=15.96s (aquecimento, descartada)
+  N=  200 C=  8 rep 2: api=5.15s outbox=16.02s total=16.58s
+  N=  200 C=  8 rep 3: api=2.84s outbox=14.79s total=15.35s
+  N=  200 C=  8 rep 4: api=4.27s outbox=13.85s total=13.85s
+  N=  200 C=  8 rep 5: api=2.44s outbox=13.32s total=14.11s
+  N=  200 C=  8 rep 6: api=2.55s outbox=14.03s total=14.64s
+  N=  200 C= 16 rep 1: api=2.51s outbox=11.21s total=11.78s (aquecimento, descartada)
+  N=  200 C= 16 rep 2: api=2.63s outbox=13.08s total=13.65s
+  N=  200 C= 16 rep 3: api=3.52s outbox=13.32s total=13.95s
+  N=  200 C= 16 rep 4: api=2.35s outbox=11.75s total=11.75s
+  N=  200 C= 16 rep 5: api=2.72s outbox=12.89s total=13.46s
+  N=  200 C= 16 rep 6: api=3.00s outbox=13.40s total=13.40s
+Derrubando pilha...
+
+## Ambiente
+
+- **data_utc**: 2026-11-30T04:05:42+00:00
+- **host_so**: Windows-11-10.0.26200-SP0
+- **python**: 3.14.7
+- **docker_versao**: 29.7.2
+- **docker_cpus**: 18
+- **docker_mem_gb**: 7.5
+- **docker_so**: Docker Desktop (containerized) / kernel 6.18.58.1-microsoft-standard-WSL2
+- **host_cpu**: Intel(R) Core(TM) Ultra 5 125H
+- **host_ram_gb**: 15,4
+
+## Experimento A: volume (8 clientes simultâneos)
+
+| Envios (N) | t_api (s) | t_outbox (s) | t_total (s) | Vazão API (env/s) | Vazão fim a fim (env/s) | Latência p50 / p95 (ms) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 1.81 ± 0.37 | 7.81 ± 0.15 | 8.43 ± 0.18 | 56.9 ± 9.9 | 11.9 ± 0.3 | 138 / 198 |
+| 500 | 6.70 ± 0.57 | 31.78 ± 1.06 | 32.15 ± 0.99 | 75.1 ± 7.0 | 15.6 ± 0.5 | 99 / 158 |
+| 1000 | 13.44 ± 1.60 | 62.89 ± 1.12 | 63.40 ± 1.26 | 75.2 ± 7.9 | 15.8 ± 0.3 | 98 / 165 |
+
+### Uso médio de CPU por container durante o experimento A
+
+| Envios (N) | aluno | db-atividades | db-respostas | monitor | rabbitmq |
+|---:|---:|---:|---:|---:|---:|
+| ocioso (sem carga) | 4.5% | 1.9% | 2.7% | 1.8% | 142.9% |
+| 100 | 62.6% | 16.1% | 33.1% | 21.5% | 132.7% |
+| 500 | 60.0% | 16.5% | 50.2% | 11.4% | 132.7% |
+| 1000 | 47.7% | 17.7% | 54.5% | 11.0% | 141.5% |
+
+## Experimento B: concorrência na API (N = 200)
+
+| Clientes simultâneos | t_api (s) | Vazão API (env/s) | Latência p50 (ms) | Latência p95 (ms) | t_total (s) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 11.02 ± 0.78 | 18.2 ± 1.2 | 51.0 ± 3.4 | 81.5 ± 10.0 | 15.17 ± 0.76 |
+| 2 | 5.37 ± 0.44 | 37.5 ± 3.1 | 50.1 ± 4.0 | 76.3 ± 12.2 | 14.35 ± 0.60 |
+| 4 | 4.01 ± 1.70 | 55.9 ± 18.7 | 71.4 ± 28.5 | 142.5 ± 67.4 | 14.43 ± 1.39 |
+| 8 | 3.45 ± 1.20 | 63.3 ± 19.4 | 121.0 ± 37.5 | 219.7 ± 119.3 | 14.91 ± 1.10 |
+| 16 | 2.84 ± 0.45 | 71.7 ± 10.7 | 216.4 ± 38.3 | 312.8 ± 66.6 | 13.24 ± 0.86 |
+
+Média ± desvio padrão de 5 execuções (a 1ª de cada configuração foi descartada).
