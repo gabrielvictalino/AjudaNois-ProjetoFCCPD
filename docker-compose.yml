@@ -29,6 +29,26 @@ services:
       db-coordenador:
         condition: service_healthy
 
+  salas:
+    build:
+      context: .
+      dockerfile: salas-service/Dockerfile
+    container_name: ajudanois-salas
+    # Sem stdin_open/tty: `up` roda só a mensageria (consumo + outbox).
+    # Menu interativo do professor: docker compose run --rm salas
+    environment:
+      DB_URL: "jdbc:mysql://db-salas:3306/salas_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=3000&socketTimeout=10000"
+      DB_USER: salas
+      DB_PASSWORD: ${DB_SENHA:-senha}
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db-salas:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 25s
+
   monitor:
     build: ./realizacao-chamada-monitor
     container_name: ajudanois-monitor

@@ -11,6 +11,7 @@ Projeto multi-módulo em **Java 21 + Maven**, utilizando **RabbitMQ**, **MySQL**
 - `mensageria-simplificada/` — Biblioteca compartilhada de conexão e publicação no RabbitMQ.
 - `resposta-atividade-service/` — MS6: API HTTP de respostas, consumo de eventos e publicação por outbox. [Execução e contratos](resposta-atividade-service/README.md).
 - `cordenador-gerenciamento-service/` — Serviço de gerenciamento de acessos integrado ao MySQL e RabbitMQ.
+- `salas-service/` — MS2: professor cria, renomeia e remove salas. [Documentação](docs/ms2-salas.md).
 - `rabbitmq/` — Exchanges, filas, bindings e filas de erros versionados.
 - `docker-compose.yml` — Orquestração local dos serviços e bancos.
 
