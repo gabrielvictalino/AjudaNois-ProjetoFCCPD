@@ -14,7 +14,6 @@
     <modules>
         <module>entidades</module>
         <module>mensageria-simplificada</module>
-        <module>cliente</module>
         <module>cordenador-gerenciamento-service</module>
         <module>salas-service</module>
         <module>login-service</module>
