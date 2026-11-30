@@ -192,7 +192,10 @@ public class AtividadeRepository {
                 }
             }
             try(PreparedStatement s=c.prepareStatement("UPDATE atividades SET status='FINALIZADA' WHERE id=?")) {s.setInt(1,id);s.executeUpdate();}
-            OutboxRepository.registrarEvento(c,OutboxRepository.EXCHANGE,"atividade.finalizada",Map.of("id",id,"sala_id",sala,"monitor_id",monitor,"total_correcoes",resultados.size()));
+            // Não publica atividade.finalizada: nenhum serviço da pilha assina esse evento (o MS6 não tem
+            // estado de encerramento) e, sem fila de destino, o publish com mandatory volta e o evento
+            // ficaria PENDENTE para sempre, travando toda a outbox do monitor, que publica em ordem.
+            // O resultado da atividade já sai completo nos correcao.realizada desta mesma transação.
             return null;
         });
     }
