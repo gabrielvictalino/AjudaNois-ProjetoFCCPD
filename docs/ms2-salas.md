@@ -4,7 +4,7 @@ Módulo Maven: [`salas-service/`](../salas-service/) · Banco: `db-salas` ([`dat
 
 ## Responsabilidade
 
-O **professor** cria, renomeia e remove as **salas** que terão os processos seletivos. A sala já é criada **com os alunos dentro** (matrículas). O MS2 é o **único dono** da entidade `Sala`; os demais serviços (MS3, MS4, MS5, MS6, MS8) guardam só cópias, atualizadas por evento.
+O **professor** cria, renomeia e remove as **salas** que terão os processos seletivos. A sala já é criada **com os alunos dentro** (matrículas). O MS2 é o **único dono** da entidade `Sala`; os demais serviços (MS3, MS4, MS5, MS6) guardam só cópias, atualizadas por evento.
 
 ## Arquitetura
 

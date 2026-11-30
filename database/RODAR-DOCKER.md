@@ -5,7 +5,7 @@ Rode tudo da **raiz do projeto**, com o Docker Desktop aberto.
 ## Subir
 
 ```powershell
-docker compose up -d rabbitmq db-coordenador db-salas db-processo-seletivo db-inscricao-ps db-atividades db-respostas db-login db-matricula
+docker compose up -d rabbitmq db-coordenador db-salas db-processo-seletivo db-inscricao-ps db-atividades db-respostas db-login
 ```
 
 Conferir se estão `healthy`:

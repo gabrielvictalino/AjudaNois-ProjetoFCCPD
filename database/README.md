@@ -13,7 +13,6 @@ O sistema foi separado em 8 funcionalidades, uma por microsserviço. As 7 primei
 | 5. Monitor cria e corrige atividade, com ranking | `ms5-atividades` | David |
 | 6. Aluno responde a atividade | `ms6-respostas` | Matheus |
 | 7. Login | `ms7-login` | Matheus |
-| 8. Aluno se matricula numa sala | `ms8-matricula` | A definir |
 
 ## Como cada banco é organizado
 

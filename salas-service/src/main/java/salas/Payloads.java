@@ -6,7 +6,7 @@ import java.util.Map;
 
 /**
  * Corpo JSON (snake_case) dos eventos publicados pelo MS2. Os campos {@code id}, {@code nome},
- * {@code professor_id} e {@code professor_nome} seguem o contrato lido por MS3, MS4, MS5, MS6 e MS8;
+ * {@code professor_id} e {@code professor_nome} seguem o contrato lido por MS3, MS4, MS5 e MS6;
  * {@code versao} é extra e permite ao consumidor descartar uma atualização que chegou atrasada.
  */
 public final class Payloads {

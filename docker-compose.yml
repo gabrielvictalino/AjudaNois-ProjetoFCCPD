@@ -320,28 +320,6 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  db-matricula: # MS8 — entrada na sala
-    image: mysql:8.4
-    container_name: ajudanois-db-matricula
-    command: [--performance-schema=OFF, --innodb-buffer-pool-size=32M, --character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci]
-    ports:
-      - "3318:3306"
-    environment:
-      MYSQL_DATABASE: matricula_db
-      MYSQL_USER: matricula
-      MYSQL_PASSWORD: ${DB_SENHA:-senha}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_SENHA:-root_senha}
-    volumes:
-      - matricula_data:/var/lib/mysql
-      - ./database/ms8-matricula:/docker-entrypoint-initdb.d:ro
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 30s
-    restart: unless-stopped
-
 volumes:
   rabbitmq_data:
   coordenador_data:
@@ -351,4 +329,3 @@ volumes:
   atividades_data:
   respostas_data:
   login_data:
-  matricula_data:

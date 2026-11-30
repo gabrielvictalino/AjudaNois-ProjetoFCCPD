@@ -19,9 +19,9 @@ Arquitetura baseada em microsserviços em **Java 21 + Maven**, com **Database pe
 | `realizacao-chamada-monitor-login/realizacao-chamada-monitor/` | **MS5 — Atividades e Correção (Monitor):** monitor cria atividades, corrige respostas e gera pódio/ranking. | [realizacao-chamada-monitor-login/README.md](realizacao-chamada-monitor-login/README.md) |
 | `resposta-atividade-service/` | **MS6 — Respostas de Atividades (Aluno):** API HTTP para consulta de salas/atividades e envio de respostas. | [resposta-atividade-service/README.md](resposta-atividade-service/README.md) |
 | `login-service/` | **MS7 — Login:** API HTTP de autenticação para `ALUNO`, `PROFESSOR` e `COORDENADOR`. | [login-service/requisicoes.http](login-service/requisicoes.http) |
-| `database/` | Schemas SQL (`01-schema.sql`, seeds e migrações) dos 8 bancos MySQL e script de validação. | [database/README.md](database/README.md) · [database/RODAR-DOCKER.md](database/RODAR-DOCKER.md) |
+| `database/` | Schemas SQL (`01-schema.sql`, seeds e migrações) dos 7 bancos MySQL e script de validação. | [database/README.md](database/README.md) · [database/RODAR-DOCKER.md](database/RODAR-DOCKER.md) |
 | `rabbitmq/` | Topologia versionada (`definitions.json` e `rabbitmq.conf`) com exchange `ajudanois.eventos`, filas, bindings e DLQs. | — |
-| `docker-compose.yml` | Orquestração local do RabbitMQ, dos 8 bancos MySQL e dos microsserviços. | — |
+| `docker-compose.yml` | Orquestração local do RabbitMQ, dos 7 bancos MySQL e dos microsserviços. | — |
 
 ---
 
@@ -53,7 +53,7 @@ Sem o arquivo `.env`, o `docker-compose.yml` utiliza os valores padrão (`DB_SEN
 Variáveis opcionais aceitas pelo `docker-compose.yml`:
 
 - `DB_SENHA` (padrão `senha`) e `DB_ROOT_SENHA` (padrão `root_senha`) — credenciais dos bancos MySQL.
-- `COORDENADOR_ID` (padrão `1`), `COORDENADOR_LOGIN` e `COORDENADOR_SENHA` — cria automaticamente a conta inicial do coordenador no MS7 (`login`).
+- `COORDENADOR_ID` (padrão `1`), `COORDENADOR_LOGIN` e `COORDENADOR_SENHA` — cria automaticamente a conta inicial do coordenador no MS7 (`login`). O `.env.example` já traz `coordenacao` / `coordenacao`, o mesmo do seed do MS1; sem essas variáveis o `POST /login` do coordenador volta 401.
 - `MONITOR_ID` — identidade do monitor ao abrir o terminal do MS5 (`monitor`).
 - `ALUNO_ID` — identidade pré-preenchida ao abrir o terminal do MS4 (`inscricao-processo-seletivo`).
 
@@ -72,7 +72,7 @@ docker compose up -d --build
 Esse comando compila e sobe:
 
 1. **RabbitMQ** (`ajudanois-rabbitmq`) com a topologia de `rabbitmq/definitions.json` já importada.
-2. **Os 8 bancos MySQL 8.4** (`db-coordenador`, `db-salas`, `db-processo-seletivo`, `db-inscricao-ps`, `db-atividades`, `db-respostas`, `db-login` e `db-matricula`), aplicando os scripts de `database/` na primeira subida.
+2. **Os 7 bancos MySQL 8.4** (`db-coordenador`, `db-salas`, `db-processo-seletivo`, `db-inscricao-ps`, `db-atividades`, `db-respostas` e `db-login`), aplicando os scripts de `database/` na primeira subida.
 3. **As APIs HTTP:**
    - `aluno` (MS6) em `http://localhost:8086`
    - `login` (MS7) em `http://localhost:8087`
@@ -178,7 +178,6 @@ Abra cada menu interativo em um terminal próprio enquanto os containers de infr
 | `db-atividades` | `3315` | MySQL 8.4 — `atividades_db` (usuário `atividades`) |
 | `db-respostas` | `3316` | MySQL 8.4 — `respostas_db` (usuário `respostas`) |
 | `db-login` | `3317` | MySQL 8.4 — `login_db` (usuário `login`) |
-| `db-matricula` | `3318` | MySQL 8.4 — `matricula_db` (usuário `matricula`) |
 
 ### 2.5. Parar, recriar do zero ou atualizar definições
 
@@ -249,7 +248,7 @@ Exemplos de `<modulo>`: `cordenador-gerenciamento-service`, `salas-service`, `pr
 Suba apenas a infraestrutura (RabbitMQ e bancos MySQL) no Docker:
 
 ```bash
-docker compose up -d rabbitmq db-coordenador db-salas db-processo-seletivo db-inscricao-ps db-atividades db-respostas db-login db-matricula
+docker compose up -d rabbitmq db-coordenador db-salas db-processo-seletivo db-inscricao-ps db-atividades db-respostas db-login
 ```
 
 Em seguida, configure as variáveis de ambiente apontando para `localhost` (`RABBITMQ_HOST=localhost` e `DB_URL` na porta correspondente da tabela da seção 2.4) e execute o JAR com as dependências copiadas. Use `:` como separador de classpath no Linux/macOS e `;` no Windows:
