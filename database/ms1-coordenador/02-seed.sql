@@ -1,2 +1,2 @@
-INSERT INTO coordenadores (id, nome, login) VALUES
-    (1, 'Coordenação FCCPD', 'coordenacao');
+INSERT INTO coordenadores (id, nome, login, senha) VALUES
+    (1, 'Coordenação FCCPD', 'coordenacao', 'coordenacao');
