@@ -22,7 +22,8 @@ public class Main {
         }));
         mensageria.iniciar();
         api.iniciar();
-        System.out.println("MS7 iniciado na porta " + porta + ". Consumo de usuários ativo.");
+        System.out.println("MS7 iniciado na porta " + porta + ". Consumo paralelo de usuários ativo ("
+            + mensageria.workers() + " workers).");
         encerramento.await();
     }
 }
