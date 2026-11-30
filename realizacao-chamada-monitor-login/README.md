@@ -47,7 +47,7 @@ mv rabbitmq/definitions.novo.json rabbitmq/definitions.json
 
 O fragmento cria `monitor.eventos`, uma dead-letter exchange e `monitor.eventos.erros`, além dos bindings de entrada. A exchange topic `ajudanois.eventos` no vhost `/` deve existir na definição original. Não declara filas no código Java. Se `monitor.eventos` já existe com argumentos diferentes, o RabbitMQ não permite mudar a declaração por simples importação: migre/preserve as mensagens e ajuste a política/topologia sem apagar uma fila com mensagens. A importação de definitions não remove automaticamente filas/bindings antigos.
 
-Os consumidores de outros serviços devem possuir bindings para `atividade.criada`, `correcao.realizada` e, se utilizado, `atividade.finalizada`. Sem uma fila de destino, `mandatory` devolve a mensagem e ela continua PENDENTE. A presença de uma fila de teste não substitui o vínculo do serviço responsável. Confira os contratos antes de conectar em produção.
+Os consumidores de outros serviços devem possuir bindings para `atividade.criada` e `correcao.realizada`. Sem uma fila de destino, `mandatory` devolve a mensagem e ela continua PENDENTE. A presença de uma fila de teste não substitui o vínculo do serviço responsável. Confira os contratos antes de conectar em produção.
 
 6. A partir da raiz, compile e inicie:
 
@@ -116,9 +116,12 @@ Nunca publica `resposta`/gabarito. O serviço de alunos usa `sala_id` para distr
 ```
 Para incorretas, `posicao` é `null`, `pontos` é 0. Para corretas fora do pódio, posição é registrada, mas pontos são 0.
 
-`atividade.finalizada`:
-```json
-{"id":1,"sala_id":4,"monitor_id":10,"total_correcoes":1}
+O monitor **não publica `atividade.finalizada`**. Nenhum serviço da pilha assina esse evento (o MS6 não tem estado de encerramento) e, sem fila de destino, o envio com `mandatory` volta: o evento ficaria `PENDENTE` para sempre e, como a outbox publica em ordem, travaria todos os eventos seguintes do monitor. O resultado da atividade já sai completo nos `correcao.realizada` da finalização.
+
+Banco criado antes desta correção pode ter um `atividade.finalizada` preso na outbox. Para destravar:
+```sql
+UPDATE eventos_outbox SET status='DESCARTADO', ultimo_erro='atividade.finalizada sem consumidor'
+WHERE routing_key='atividade.finalizada' AND status='PENDENTE';
 ```
 
 O formato antigo do ZIP (`aluno`, `posicao`, `Q1`, `Q2`, `Q3` na fila `atividades`) não contém ID da atividade, UUID nem data. Não é possível adaptá-lo sem essas informações; o produtor de respostas precisa usar o contrato acima ou fornecer um adaptador confiável com todos os campos.
@@ -129,7 +132,7 @@ O formato antigo do ZIP (`aluno`, `posicao`, `Q1`, `Q2`, `Q3` na fila `atividade
 2. O worker de recepção armazena os envios em `respostas_recebidas` e registra `eventos_recebidos` na mesma transação. Só então envia `basicAck`. Uma falha de SQL retorna a entrega à fila e pausa até o próximo ciclo; payload inválido vai à DLQ (desde que configurada).
 3. Na interface, o monitor vê respostas e gabaritos, aceita a sugestão automática ou marca a atividade inteira correta/incorreta. A tabela `correcoes` possui apenas uma flag de acerto por atividade/aluno, portanto não foi implementada nota parcial por questão. Antes do fechamento, posição é nula e pontos são 0 (provisórios).
 4. O monitor finaliza após corrigir todas as respostas locais. A ordenação das corretas usa `enviada_em`, desempate estável pelo UUID. O protótipo do ZIP atribuía 1, 0,75 e 0,5 no pódio. Para usar `questoes.pontuacao`, esta implementação adota como regra **soma dos pesos × 1,00/0,75/0,50** aos três primeiros corretos, zero aos demais. O monitor decide o acerto geral; pesos não representam crédito parcial. Com soma dos pesos 1, a regra coincide com o pódio original. Essa escolha pode ser alterada em `RegraCorrecao.java`.
-5. Fechamento, ranking, pontuação, eventos `correcao.realizada` e `atividade.finalizada` são gravados na mesma transação. Novos envios para atividades finalizadas vão à DLQ. A finalização é local: confirme que o serviço de alunos já encerrou o recebimento e que não há mensagens em trânsito. Não há protocolo distribuído de encerramento; para produção é preciso coordenar prazo/fechamento com o serviço de alunos. Não há reabertura nem edição de correções depois de salvas; essa funcionalidade requer uma regra de negócio adicional.
+5. Fechamento, ranking, pontuação e eventos `correcao.realizada` são gravados na mesma transação. Novos envios para atividades finalizadas vão à DLQ. A finalização é local: confirme que o serviço de alunos já encerrou o recebimento e que não há mensagens em trânsito. Não há protocolo distribuído de encerramento; para produção é preciso coordenar prazo/fechamento com o serviço de alunos. Não há reabertura nem edição de correções depois de salvas; essa funcionalidade requer uma regra de negócio adicional.
 
 ## 5. Outbox e confirmações
 
